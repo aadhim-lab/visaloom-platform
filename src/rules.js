@@ -1,0 +1,295 @@
+// Pure business rules: no database, no network. Everything here is unit tested.
+export const DAY = 864e5;
+
+/** Sample rate card in INR. Confirm every figure against the embassy before using it with real applicants. */
+export const COUNTRIES = {
+  DE: { name: 'Germany', schengen: true, days: 15, embassy: 9900, centre: 2100, aliases: ['frankfurt', 'berlin', 'munich', 'hamburg'] },
+  FR: { name: 'France', schengen: true, days: 15, embassy: 9900, centre: 2300, aliases: ['paris', 'lyon', 'nice'] },
+  NL: { name: 'Netherlands', schengen: true, days: 15, embassy: 9900, centre: 2000, aliases: ['amsterdam', 'rotterdam', 'holland'] },
+  GB: { name: 'United Kingdom', days: 15, embassy: 16500, centre: 2200, aliases: ['uk', 'london', 'manchester', 'england', 'britain'] },
+  US: { name: 'United States', days: 30, embassy: 17000, centre: 0, aliases: ['usa', 'america', 'new york', 'chicago', 'san francisco'] },
+  AE: { name: 'United Arab Emirates', days: 4, embassy: 7200, centre: 0, aliases: ['uae', 'dubai', 'abu dhabi'] },
+  SG: { name: 'Singapore', days: 5, embassy: 2400, centre: 800, aliases: [] },
+  JP: { name: 'Japan', days: 7, embassy: 1800, centre: 900, aliases: ['tokyo', 'osaka'] },
+  AU: { name: 'Australia', days: 20, embassy: 11800, centre: 1700, aliases: ['sydney', 'melbourne'] },
+  CA: { name: 'Canada', days: 30, embassy: 10600, centre: 2100, aliases: ['toronto', 'vancouver'] },
+};
+export const VISA_TYPES = ['Business', 'Tourist', 'Conference', 'Transit'];
+export const ENTRY_TYPES = ['Single', 'Double', 'Multiple'];
+export const STATES = ['Andhra Pradesh', 'Delhi', 'Gujarat', 'Haryana', 'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Punjab', 'Rajasthan', 'Tamil Nadu', 'Telangana', 'Uttar Pradesh', 'West Bengal', 'Other'];
+export const VISA_STATUSES = ['Pending', 'Data mismatch', 'Documents in order', 'Ready for submission', 'Submitted to consulate', 'Collected from consulate', 'Visa approved', 'Visa rejected', 'Passport delivered'];
+const NEXT = {
+  Pending: ['Documents in order'],
+  'Data mismatch': ['Documents in order'],
+  'Documents in order': ['Ready for submission'],
+  'Ready for submission': ['Submitted to consulate'],
+  'Submitted to consulate': ['Collected from consulate'],
+  'Collected from consulate': ['Visa approved', 'Visa rejected'],
+  'Visa approved': ['Passport delivered'],
+  'Visa rejected': ['Passport delivered'],
+  'Passport delivered': [],
+};
+export const nextStatuses = s => NEXT[s] || [];
+/** From this point on only a person may change the status. */
+export const AGENT_STATUSES = ['Documents in order', 'Ready for submission'];
+
+const DOCS = [
+  ['passport', 'Passport, valid 6 months after return', true, true],
+  ['pages', 'Two blank passport pages', true],
+  ['photo', 'Photographs to consulate specification', true],
+  ['form', 'Visa application form, signed', true],
+  ['cover', 'Covering letter from the applicant', true],
+  ['company', 'Covering letter from the company', true, true],
+  ['bank', 'Bank statement, last 6 months', true, true],
+  ['itr', 'Form 16 or ITR, last 3 years', true],
+  ['ticket', 'Return flight reservation', true, true],
+  ['hotel', 'Hotel confirmation', true, true],
+  ['insurance', 'Travel insurance', true, true],
+  ['address', 'Proof of address', true],
+  ['invite', 'Invitation letter from the host company', false],
+  ['oldpp', 'Old passports, if any', false],
+  ['pan', 'PAN card copy, self-attested', false],
+];
+/** Documents the checker can read and compare, with the fields it looks for. */
+export const FIELDS = {
+  passport: ['name', 'passport_number', 'expiry_date'],
+  company: ['name', 'passport_number', 'travel_from', 'travel_to'],
+  bank: ['name', 'months_covered'],
+  ticket: ['name', 'departure_date', 'return_date'],
+  hotel: ['name', 'check_in', 'check_out'],
+  insurance: ['name', 'cover_from', 'cover_to', 'cover_amount_eur'],
+};
+export function documentsFor(app) {
+  const c = COUNTRIES[app.country];
+  return DOCS.map(([key, name, must, reads]) => {
+    if (key === 'insurance') must = Boolean(c.schengen);
+    if (key === 'invite') must = app.type === 'Official';
+    if (key === 'company' && app.type === 'Personal') { name = 'Leave letter or NOC from the employer'; reads = false; }
+    if (['AE', 'SG'].includes(app.country) && ['itr', 'address', 'form'].includes(key)) must = false;
+    return { key, name, required: must, readable: Boolean(reads) };
+  });
+}
+
+export const iso = ms => new Date(ms + 5.5 * 36e5).toISOString().slice(0, 10); // India time
+export const isDate = s => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s + 'T00:00:00Z').toISOString().slice(0, 10) === s;
+export const addDays = (s, n) => new Date(Date.parse(s) + n * DAY).toISOString().slice(0, 10);
+export const addMonths = (s, n) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); };
+export const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
+const norm = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const words = s => String(s ?? '').toLowerCase().replace(/\b(mr|mrs|ms|dr|shri|smt)\b\.?/g, '').match(/[a-z]+/g)?.sort().join(' ') || '';
+
+/** Messages end up in emails and logs, so they never carry a full passport number. */
+const tail = p => norm(p).toUpperCase().slice(-4);
+
+/** Compares what a document says with the application. Values are strings; blank means unreadable. */
+export function compare(key, f, app, traveller) {
+  const out = [];
+  const add = (field, message) => out.push({ field, message });
+  if (!FIELDS[key]) return out;
+  for (const k of FIELDS[key]) if (!String(f[k] ?? '').trim()) add(k, `Could not read ${k.replaceAll('_', ' ')}. Upload a clearer copy.`);
+  const has = k => String(f[k] ?? '').trim();
+  const date = k => { if (!has(k)) return null; if (isDate(has(k))) return has(k); add(k, `${k.replaceAll('_', ' ')} is not a clear date.`); return null; };
+  if (has('name') && words(f.name) !== words(traveller.name)) add('name', `Name reads "${f.name}" but the application says "${traveller.name}".`);
+  if (has('passport_number') && norm(f.passport_number) !== norm(traveller.passport)) add('passport_number', tail(f.passport_number) === tail(traveller.passport) ? 'Passport number does not match the application.' : `Passport number ends ${tail(f.passport_number)} on this document but ${tail(traveller.passport)} in the application.`);
+  if (key === 'passport') {
+    const e = date('expiry_date');
+    if (e && e < addMonths(app.to_date, 6)) add('expiry_date', `Passport expires ${e}, less than 6 months after the return date.`);
+    else if (e && traveller.expiry && e !== traveller.expiry) add('expiry_date', `Passport expiry reads ${e} but the application says ${traveller.expiry}.`);
+  }
+  if (key === 'company') {
+    const a = date('travel_from'), b = date('travel_to');
+    if (a && a !== app.from_date) add('travel_from', `Letter gives ${a} as the start date, the application says ${app.from_date}.`);
+    if (b && b !== app.to_date) add('travel_to', `Letter gives ${b} as the end date, the application says ${app.to_date}.`);
+  }
+  if (key === 'bank' && has('months_covered') && !(parseFloat(f.months_covered) >= 6)) add('months_covered', `Statement covers ${f.months_covered} months. Six are needed.`);
+  if (key === 'ticket') {
+    const a = date('departure_date'), b = date('return_date');
+    if (a && a !== app.from_date) add('departure_date', `Flight leaves ${a}, the application says ${app.from_date}.`);
+    if (b && b !== app.to_date) add('return_date', `Return flight is ${b}, the application says ${app.to_date}.`);
+  }
+  if (key === 'hotel') {
+    const a = date('check_in'), b = date('check_out');
+    if (a && a > addDays(app.from_date, 1)) add('check_in', `Hotel starts ${a}, after arrival.`);
+    if (b && b < addDays(app.to_date, -1)) add('check_out', `Hotel ends ${b}, before the trip does.`);
+  }
+  if (key === 'insurance') {
+    const a = date('cover_from'), b = date('cover_to');
+    if (a && a > app.from_date) add('cover_from', `Cover starts ${a}, after travel begins on ${app.from_date}.`);
+    if (b && b < app.to_date) add('cover_to', `Cover ends ${b}, before the return date ${app.to_date}.`);
+    const amount = parseFloat(String(f.cover_amount_eur ?? '').replace(/[^\d.]/g, ''));
+    if (COUNTRIES[app.country].schengen && amount && amount < 30000) add('cover_amount_eur', `Cover is EUR ${amount.toLocaleString('en-IN')}. Schengen visas need at least EUR 30,000.`);
+  }
+  return out;
+}
+
+export function fees(app) {
+  const c = COUNTRIES[app.country];
+  const per = { embassy: c.embassy, centre: c.centre, handling: 900, courier: 350 };
+  const each = per.embassy + per.centre + per.handling + per.courier;
+  const n = app.traveller_count || 1;
+  const gst = Math.round(per.handling * n * 0.18);
+  return { per, each, travellers: n, subtotal: each * n, gst, total: each * n + gst };
+}
+export function inWords(n) {
+  const a = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  const t = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+  const two = x => (x < 20 ? a[x] : `${t[Math.floor(x / 10)]} ${a[x % 10]}`.trim());
+  const parts = [];
+  for (const [v, w] of [[1e7, 'crore'], [1e5, 'lakh'], [1e3, 'thousand'], [100, 'hundred']]) {
+    if (n >= v) { parts.push(`${two(Math.floor(n / v))} ${w}`); n %= v; }
+  }
+  if (n) parts.push(two(n));
+  const s = parts.join(' ') || 'zero';
+  return `${s[0].toUpperCase()}${s.slice(1)} rupees only`;
+}
+
+/** Last day the file can go to the consulate and still come back before travel. */
+export const latestFiling = app => addDays(app.from_date, -(COUNTRIES[app.country].days + 3));
+
+/** File readiness: how complete the file is. It is not a prediction of the consulate's decision. */
+export function readiness(app, docs, today) {
+  const t = app.travellers[0];
+  const need = docs.filter(d => d.required);
+  const supplied = need.filter(d => d.supplied).length;
+  const verified = need.filter(d => d.verified).length;
+  const findings = docs.reduce((s, d) => s + d.findings.length, 0);
+  const slack = daysBetween(today, latestFiling(app));
+  const filed = VISA_STATUSES.indexOf(app.visa_status) >= 4;
+  const checks = [
+    { key: 'approval', label: 'Trip approved', weight: 15, got: app.approval === 'Approved' || app.approval === 'Not required' ? 1 : 0, note: app.approval },
+    { key: 'passport', label: 'Passport valid 6 months after return', weight: 15, got: app.travellers.every(x => x.expiry >= addMonths(app.to_date, 6)) ? 1 : 0, note: `Expires ${t.expiry}` },
+    { key: 'documents', label: 'Required documents supplied', weight: 25, got: supplied / need.length, note: `${supplied} of ${need.length}` },
+    { key: 'findings', label: 'No open mismatches', weight: 20, got: findings ? 0 : 1, note: findings ? `${findings} to fix` : 'None found' },
+    { key: 'verified', label: 'Checked by the visa team', weight: 15, got: verified / need.length, note: `${verified} of ${need.length}` },
+    { key: 'time', label: 'Enough time to file', weight: 10, got: filed || slack >= 7 ? 1 : slack >= 0 ? 0.5 : 0, note: filed ? 'Already filed' : slack >= 0 ? `${slack} days in hand` : `${-slack} days late` },
+  ];
+  return { score: Math.round(checks.reduce((s, c) => s + c.weight * c.got, 0)), checks, slack, latest: latestFiling(app), findings, missing: need.filter(d => !d.supplied).map(d => d.name) };
+}
+
+/** Why a status change is blocked, or null when it is allowed. */
+export function statusBlock(app, docs, to) {
+  if (!nextStatuses(app.visa_status).includes(to)) return `A case cannot move from "${app.visa_status}" to "${to}".`;
+  if (!['Approved', 'Not required'].includes(app.approval)) return 'The trip is not approved yet.';
+  if (to === 'Documents in order') {
+    if (docs.some(d => d.findings.length)) return 'Fix the open mismatches first.';
+    if (!app.checklist_at) return 'The applicant has not submitted the checklist.';
+    if (docs.some(d => d.required && !d.verified)) return 'Every required document must be checked by the visa team first.';
+  }
+  if (to === 'Ready for submission') {
+    if (!app.slot) return 'Hold an appointment first.';
+    if (app.type === 'Personal' && !app.paid_at) return 'Payment is not confirmed.';
+  }
+  return null;
+}
+
+/** Simulated appointment calendar. A real deployment replaces this with the visa centre's own system. */
+export function slots(app, today) {
+  const seed = [...(app.country + app.code)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
+  const out = [];
+  for (let i = 2; out.length < 4 && i < 40; i++) {
+    const d = addDays(today, i);
+    if ([0, 6].includes(new Date(d + 'T00:00:00Z').getUTCDay()) || (seed + i * 7) % 3) continue;
+    out.push({ id: `${d}T${['09:30', '11:00', '14:30'][(seed + i) % 3]}`, date: d, time: ['09:30', '11:00', '14:30'][(seed + i) % 3], in_time: d <= latestFiling(app) });
+  }
+  return out;
+}
+
+export function specimen(key, app, kind) {
+  const t = app.travellers[0], bad = kind === 'error';
+  const swap = p => p.slice(0, -2) + p.at(-1) + p.at(-2);
+  const swapped = swap(t.passport) === t.passport ? t.passport.slice(0, -1) + ((+t.passport.at(-1) + 1) % 10) : swap(t.passport);
+  return {
+    passport: { name: t.name, passport_number: bad ? swapped : t.passport, expiry_date: t.expiry },
+    company: { name: t.name, passport_number: t.passport, travel_from: app.from_date, travel_to: bad ? addDays(app.to_date, 2) : app.to_date },
+    bank: { name: t.name, months_covered: bad ? '4' : '6' },
+    ticket: { name: t.name, departure_date: app.from_date, return_date: bad ? addDays(app.to_date, 1) : app.to_date },
+    hotel: { name: t.name, check_in: app.from_date, check_out: bad ? addDays(app.to_date, -3) : app.to_date },
+    insurance: { name: t.name, cover_from: app.from_date, cover_to: bad ? addDays(app.to_date, -2) : app.to_date, cover_amount_eur: bad ? '15000' : '50000' },
+  }[key];
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** Reads a trip out of plain English. Used when live AI is off. */
+export function parseTrip(text, today) {
+  const s = ` ${text.toLowerCase().replace(/[,]/g, ' ')} `;
+  let country = null;
+  for (const [k, c] of Object.entries(COUNTRIES)) if ([c.name.toLowerCase(), ...c.aliases].some(a => new RegExp(`\\b${a}\\b`).test(s))) { country = k; break; }
+  const dates = [...s.matchAll(/\b(\d{4}-\d\d-\d\d)\b/g)].map(m => m[1]).filter(isDate);
+  if (dates.length < 2) {
+    const mk = (d, m) => {
+      let y = +today.slice(0, 4);
+      const v = () => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      if (v() < today) y++;
+      return isDate(v()) ? v() : null;
+    };
+    const mon = MONTHS.join('|');
+    const r = s.match(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:-|to|until|till|–)\\s*(\\d{1,2})(?:st|nd|rd|th)?\\s+(${mon})`));
+    if (r) dates.splice(0, 9, mk(+r[1], MONTHS.indexOf(r[3])), mk(+r[2], MONTHS.indexOf(r[3])));
+    else for (const m of s.matchAll(new RegExp(`\\b(?:(\\d{1,2})(?:st|nd|rd|th)?\\s+(${mon})[a-z]*|(${mon})[a-z]*\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b)`, 'g'))) dates.push(mk(+(m[1] || m[4]), MONTHS.indexOf(m[2] || m[3])));
+  }
+  const [from, to] = dates.filter(Boolean);
+  const personal = /\b(holiday|vacation|family|personal|honeymoon|tourist|tourism|leisure)\b/.test(s);
+  return { country, from_date: from || null, to_date: to && to >= from ? to : null, type: personal ? 'Personal' : 'Official', visa_type: personal ? 'Tourist' : /\bconference|summit|expo\b/.test(s) ? 'Conference' : 'Business', entry: /\bmultiple\b/.test(s) ? 'Multiple' : 'Single' };
+}
+
+export const passportOk = p => /^[A-Z][0-9]{7}$/.test(p);
+export const panOk = p => /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(p);
+export function ageOn(dob, day) {
+  const a = new Date(dob + 'T00:00:00Z'), b = new Date(day + 'T00:00:00Z');
+  return b.getUTCFullYear() - a.getUTCFullYear() - (b.getUTCMonth() < a.getUTCMonth() || (b.getUTCMonth() === a.getUTCMonth() && b.getUTCDate() < a.getUTCDate()) ? 1 : 0);
+}
+
+/** Validates an application body. Returns { errors } keyed by field, or { value }. */
+export function validateApplication(b, today) {
+  const e = {}, s = (x, n = 80) => String(x ?? '').trim().slice(0, n);
+  const v = { type: s(b.type), country: s(b.country), visa_type: s(b.visa_type), entry: s(b.entry), state: s(b.state), from_date: s(b.from_date), to_date: s(b.to_date), purpose: s(b.purpose, 300) };
+  if (!['Official', 'Personal'].includes(v.type)) e.type = 'Choose official or personal.';
+  if (!Object.hasOwn(COUNTRIES, v.country)) e.country = 'Choose a country.';
+  if (!VISA_TYPES.includes(v.visa_type)) e.visa_type = 'Choose a visa type.';
+  if (!ENTRY_TYPES.includes(v.entry)) e.entry = 'Choose an entry type.';
+  if (!STATES.includes(v.state)) e.state = 'Choose the state you live in.';
+  if (!isDate(v.from_date) || v.from_date <= today) e.from_date = 'Choose a future travel date.';
+  if (!isDate(v.to_date) || v.to_date < v.from_date) e.to_date = 'Return must be on or after the travel date.';
+  const list = Array.isArray(b.travellers) ? b.travellers.slice(0, 12) : [];
+  const count = k => list.filter(t => t?.kind === k).length;
+  if (v.type === 'Official' && list.length !== 1) e.travellers = 'Official trips cover one traveller.';
+  if (!count('Adult')) e.travellers = 'At least one adult must travel.';
+  if (['Adult', 'Child', 'Infant'].some(k => count(k) > 4)) e.travellers = 'Up to four adults, four children and four infants.';
+  v.travellers = list.map((t, i) => {
+    const r = { kind: s(t?.kind), name: s(t?.name), passport: s(t?.passport).toUpperCase(), issue: s(t?.issue), expiry: s(t?.expiry), pan: s(t?.pan).toUpperCase(), dob: s(t?.dob), marital: s(t?.marital), gender: s(t?.gender) };
+    const at = k => `travellers.${i}.${k}`;
+    if (!['Adult', 'Child', 'Infant'].includes(r.kind)) e[at('kind')] = 'Choose a traveller type.';
+    if (r.name.length < 2) e[at('name')] = 'Enter the name as printed on the passport.';
+    if (!passportOk(r.passport)) e[at('passport')] = 'One letter and seven digits, like Z0001234.';
+    if (!isDate(r.issue) || r.issue > today) e[at('issue')] = 'Enter a past issue date.';
+    if (!isDate(r.expiry) || r.expiry <= today) e[at('expiry')] = 'This passport has expired or the date is missing.';
+    if (r.kind === 'Adult' && !panOk(r.pan)) e[at('pan')] = 'Five letters, four digits, one letter.';
+    if (r.kind === 'Child' && r.pan && !panOk(r.pan)) e[at('pan')] = 'Five letters, four digits, one letter.';
+    if (v.type === 'Personal') {
+      if (!isDate(r.dob) || r.dob >= today) e[at('dob')] = 'Enter the date of birth.';
+      else if (isDate(v.from_date)) {
+        const age = ageOn(r.dob, v.from_date);
+        if (r.kind === 'Infant' && age >= 2) e[at('dob')] = 'Infants are under 2 on the travel date.';
+        if (r.kind === 'Child' && (age < 2 || age >= 18)) e[at('dob')] = 'Children are 2 to 17 on the travel date.';
+        if (r.kind === 'Adult' && age < 18) e[at('dob')] = 'Adults are 18 or over on the travel date.';
+      }
+      if (!['Female', 'Male', 'Other'].includes(r.gender)) e[at('gender')] = 'Choose one.';
+      if (r.kind !== 'Adult') r.marital = 'Single';
+      if (!['Single', 'Married', 'Divorced', 'Widowed'].includes(r.marital)) e[at('marital')] = 'Choose one.';
+    }
+    return r;
+  });
+  const p = v.travellers.map(t => t.passport);
+  if (new Set(p).size !== p.length) e.travellers = 'Two travellers have the same passport number.';
+  v.contact = { mobile: s(b.contact?.mobile, 20), email: s(b.contact?.email, 160), address: s(b.contact?.address, 300) };
+  if (!/^\+?[\d ]{10,16}$/.test(v.contact.mobile)) e['contact.mobile'] = 'Enter a mobile number with 10 or more digits.';
+  if (v.type === 'Personal') {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.contact.email)) e['contact.email'] = 'Enter an email address.';
+    if (v.contact.address.length < 8) e['contact.address'] = 'Enter the postal address.';
+    v.pay_mode = s(b.pay_mode); v.pay_ref = s(b.pay_ref, 60);
+    if (!['Online', 'Offline'].includes(v.pay_mode)) e.pay_mode = 'Choose how you will pay.';
+    if (v.pay_mode === 'Offline' && v.pay_ref.length < 4) e.pay_ref = 'Enter the cheque or NEFT reference.';
+  }
+  if (b.consent !== true) e.consent = 'Consent is needed before we can process passport data.';
+  return Object.keys(e).length ? { errors: e } : { value: v };
+}

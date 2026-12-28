@@ -1,0 +1,22 @@
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomInt } from 'node:crypto';
+import { config } from './config.js';
+
+const key = Buffer.from(config.appKey, 'hex');
+
+/** AES-256-GCM. Used for passport, PAN and document fields. */
+export function seal(value) {
+  const iv = randomBytes(12);
+  const c = createCipheriv('aes-256-gcm', key, iv);
+  const body = Buffer.concat([c.update(JSON.stringify(value), 'utf8'), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), body]).toString('base64');
+}
+export function open(text) {
+  if (!text) return null;
+  const b = Buffer.from(text, 'base64');
+  const d = createDecipheriv('aes-256-gcm', key, b.subarray(0, 12));
+  d.setAuthTag(b.subarray(12, 28));
+  return JSON.parse(Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8'));
+}
+export const sha = s => createHash('sha256').update(s).digest('hex');
+export const token = () => randomBytes(32).toString('base64url');
+export const otp = () => String(randomInt(100000, 1000000));

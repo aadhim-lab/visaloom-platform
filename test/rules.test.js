@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as R from '../src/rules.js';
+
+const t = { name: 'Asha Rao', passport: 'Z0001234', expiry: '2031-01-01' };
+const app = { country: 'DE', type: 'Official', from_date: '2027-03-10', to_date: '2027-03-16', travellers: [t], traveller_count: 1, approval: 'Approved', visa_status: 'Pending', code: 'VL-1' };
+
+test('correct samples pass and faulty samples fail for every readable document', () => {
+  for (const k of Object.keys(R.FIELDS)) {
+    assert.deepEqual(R.compare(k, R.specimen(k, app, 'clean'), app, t), [], k);
+    assert.ok(R.compare(k, R.specimen(k, app, 'error'), app, t).length, k);
+  }
+});
+test('unreadable fields and unclear dates are reported, never passed', () => {
+  assert.equal(R.compare('ticket', {}, app, t).length, 3);
+  assert.match(R.compare('ticket', { name: 'Asha Rao', departure_date: '10/03/27', return_date: '2027-03-16' }, app, t)[0].message, /not a clear date/);
+});
+test('names match in any order and with a title', () => {
+  assert.deepEqual(R.compare('bank', { name: 'Ms RAO ASHA', months_covered: '6' }, app, t), []);
+});
+test('Schengen insurance minimum does not apply elsewhere', () => {
+  const f = { name: 'Asha Rao', cover_from: '2027-03-10', cover_to: '2027-03-16', cover_amount_eur: '15000' };
+  assert.equal(R.compare('insurance', f, app, t).length, 1);
+  assert.equal(R.compare('insurance', f, { ...app, country: 'JP' }, t).length, 0);
+});
+test('fees add GST on handling only', () => {
+  const f = R.fees({ country: 'DE', traveller_count: 2 });
+  assert.equal(f.total, 2 * (9900 + 2100 + 900 + 350) + 324);
+  assert.equal(R.inWords(26824), 'Twenty six thousand eight hundred twenty four rupees only');
+  assert.equal(R.inWords(100000), 'One lakh rupees only');
+});
+test('trips are read from plain English', () => {
+  const p = x => { const r = R.parseTrip(x, '2026-12-28'); return [r.country, r.from_date, r.to_date, r.type]; };
+  assert.deepEqual(p('Frankfurt, 12 to 18 March, supplier audit'), ['DE', '2027-03-12', '2027-03-18', 'Official']);
+  assert.deepEqual(p('family holiday in Tokyo from 28 April to 4 May'), ['JP', '2027-04-28', '2027-05-04', 'Personal']);
+  assert.deepEqual(p('Dubai from Jan 5 to Jan 9'), ['AE', '2027-01-05', '2027-01-09', 'Official']);
+  assert.deepEqual(p('I need help'), [null, null, null, 'Official']);
+  assert.equal(R.parseTrip('Paris 30 to 31 February', '2026-12-28').from_date, null);
+});
+test('status changes follow the order and their conditions', () => {
+  const docs = R.documentsFor(app).map(d => ({ ...d, supplied: true, verified: d.required, findings: [] }));
+  assert.match(R.statusBlock(app, docs, 'Submitted to consulate'), /cannot move/);
+  assert.match(R.statusBlock(app, docs, 'Documents in order'), /not submitted/);
+  assert.equal(R.statusBlock({ ...app, checklist_at: 1 }, docs, 'Documents in order'), null);
+  assert.match(R.statusBlock({ ...app, visa_status: 'Documents in order' }, docs, 'Ready for submission'), /appointment/);
+  assert.equal(R.readiness(app, docs, '2027-01-01').score, 100);
+});
+test('application validation catches bad travellers', () => {
+  const b = { type: 'Personal', country: 'SG', visa_type: 'Tourist', entry: 'Single', state: 'Kerala', from_date: '2027-03-10', to_date: '2027-03-12', consent: true, pay_mode: 'Online', contact: { mobile: '+91 0000055501', email: 'a@example.com', address: '1 Sample Street' }, travellers: [{ kind: 'Adult', name: 'Asha Rao', passport: 'z0001234', issue: '2021-01-01', expiry: '2031-01-01', pan: 'SAMPL1234X', dob: '1990-01-01', gender: 'Female', marital: 'Single' }] };
+  assert.ok(R.validateApplication(b, '2026-12-28').value);
+  const inf = { ...b, travellers: [...b.travellers, { kind: 'Infant', name: 'Baby Rao', passport: 'Z0001235', issue: '2026-01-01', expiry: '2031-01-01', dob: '2020-01-01', gender: 'Male' }] };
+  assert.match(R.validateApplication(inf, '2026-12-28').errors['travellers.1.dob'], /under 2/);
+  assert.ok(R.validateApplication({ ...b, consent: 'yes' }, '2026-12-28').errors.consent);
+  assert.ok(R.validateApplication({ ...b, from_date: '2026-12-28' }, '2026-12-28').errors.from_date);
+  assert.ok(R.validateApplication({ ...b, country: 'constructor' }, '2026-12-28').errors.country);
+});
