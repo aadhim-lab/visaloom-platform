@@ -74,7 +74,7 @@ const ICON = {
   history: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', track: 'M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
   inbox: 'M4 5h16v14H4zM4 7l8 6 8-6', approvals: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 12.2l2.4 2.4 4.6-5', decided: 'M4 5h16v4H4zM6 9v10h12V9M10 13h4',
   reports: 'M5 20V11M12 20V4M19 20v-6', agents: 'M12 4v4M12 16v4M4 12h4M16 12h4M12 9l3 3-3 3-3-3zM6.5 6.5l1.5 1.5M16 16l1.5 1.5M17.5 6.5 16 8M8 16l-1.5 1.5',
-  more: 'M5 12h.01M12 12h.01M19 12h.01', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0', globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18', desk: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16', go: 'M9 6l6 6-6 6', send: 'M5 12h14M13 6l6 6-6 6', filter: 'M4 6h16M7 12h10M10 18h4', help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.6 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2 1-1.2 1.8M12 16.6h.01', print: 'M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z', out: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9',
+  play: 'M8 5.5v13l10.5-6.5z', more: 'M5 12h.01M12 12h.01M19 12h.01', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0', globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18', desk: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16', go: 'M9 6l6 6-6 6', send: 'M5 12h14M13 6l6 6-6 6', filter: 'M4 6h16M7 12h10M10 18h4', help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.6 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2 1-1.2 1.8M12 16.6h.01', print: 'M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z', out: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9',
 };
 const icon = k => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
 const ring = (n, size = 92) => `<svg class="ring" style="width:${size}px" viewBox="0 0 100 100" role="img" aria-label="File ${n} of 100 ready"><circle cx="50" cy="50" r="43"/><circle class="v" cx="50" cy="50" r="43" pathLength="100" stroke-dasharray="${n} 100"/><text x="50" y="60">${n}</text></svg>`;
@@ -102,6 +102,7 @@ function gate() {
   return `<div class="gate"><div class="l">${art('gate')}<div class="logo"><img src="icon.svg${new URL(import.meta.url).search}" alt="">Visaloom</div>
   <div class="say"><h1>Every business visa, from request to passport in hand</h1><p>AI agents read documents, chase what is missing and find appointments. Your people approve every decision that matters.</p></div></div>
   <div class="r"><h2>Open the demo as</h2><p class="s">You get your own private copy with sample people and trips. It is deleted after 7 days.</p>
+  <button class="b" data-a="tour" style="margin-top:14px">${icon('play')}Watch the one-minute tour</button>
   <div class="who">${[['employee', 'Ananya Rao', 'Applies for visas and uploads documents'], ['manager', 'Vikram Sethi', 'Approves trips for the team'], ['coordinator', 'Meera Nair', 'Handles escalations, all official trips and reports'], ['admin', 'Arjun Das', 'Runs cases and supervises the AI agents']].map(([r, n, t]) => `<button data-a="enter" data-v="${r}"><span class="ic c${r[0]}">${icon({ employee: 'user', manager: 'approvals', coordinator: 'globe', admin: 'desk' }[r])}</span><span class="w"><b>${ROLE[r]}</b><small>${n}. ${t}.</small></span>${icon('go')}</button>`).join('')}</div>
   <h2>Or register as a new employee</h2>
   <form data-f="${g.code ? 'verify' : 'code'}" class="g" style="margin-top:12px">
@@ -438,6 +439,32 @@ function invoicePaper(code) {
     <h2>Terms</h2><ul><li>Embassy and visa centre fees are passed on at cost and are not refunded if a visa is refused.</li><li>The consulate alone decides on a visa. This invoice does not promise one.</li><li>Tell us about any error within 7 days.</li></ul>`);
 }
 
+// The tour: a silent captioned video, offered once and always available from Help.
+const TOUR = [
+  'Choose who you are. Each role sees its own desk.',
+  'Say where you are going, in your own words.',
+  'The copilot fills in the form. You check it and send it.',
+  'Your manager gets a short brief and decides.',
+  'Add your documents. Mistakes show up straight away.',
+  'The visa team works from one screen. Agents suggest, people decide.',
+  'Ask for a report in plain English, then save it for Excel.',
+];
+const toured = { get: () => { try { return localStorage.getItem('vl-tour'); } catch { return 'seen'; } }, set: () => { try { localStorage.setItem('vl-tour', 'seen'); } catch { /* private window */ } } };
+function tour(first) {
+  toured.set();
+  const phone = matchMedia('(max-width: 640px)').matches, k = phone ? 'phone' : 'wide', v = new URL(import.meta.url).search;
+  const d = dialog(`<h2>${first ? 'New here? Take the one-minute tour' : 'Tour of Visaloom'}</h2><video class="tour" playsinline muted preload="none" poster="tour/${k}.jpg${v}" width="${phone ? 540 : 1280}" height="${phone ? 960 : 720}" aria-label="A walk through the main screens, with captions and no sound"><source src="tour/${k}.mp4${v}" type="video/mp4"></video>
+  <div class="row" style="margin:16px 0 14px"><button class="b p" data-play>Play the tour</button><button class="b" data-x>${first ? 'Skip for now' : 'Close'}</button></div>
+  <details><summary>Read it instead</summary><ol>${TOUR.map(t => `<li>${t}</li>`).join('')}</ol></details>${first ? '<p class="s">You can play it again from Help.</p>' : ''}`);
+  d.classList.add('film');
+  const film = $('video', d), play = $('[data-play]', d), quit = $('[data-x]', d);
+  play.onclick = () => { film.currentTime = 0; film.play().catch(() => { $('details', d).open = true; }); };
+  film.onplay = () => { film.controls = true; play.hidden = true; quit.textContent = 'Close'; };
+  film.onended = () => { play.hidden = false; play.textContent = 'Play again'; quit.textContent = M.me ? 'Close' : 'Choose a role'; };
+  d.addEventListener('close', () => film.pause());
+  play.focus();
+}
+
 // Files
 function dialog(html) {
   const d = document.createElement('dialog');
@@ -530,7 +557,8 @@ const A = {
   print: () => print(),
   sort: (v, w) => { const o = U.sort[v]; U.sort[v] = { by: +w, up: o?.by === +w ? !o.up : true }; render(); },
   trace: v => { U.track = v; U.tracked = true; render(); window.scrollTo(0, 0); },
-  help: () => dialog(`<h2>Help</h2><p>Write to the visa team at <b>${esc(M.help)}</b> and quote your application number, like VL-1041. This is a sample address in the demo.</p><h3 style="margin-top:18px">Common questions</h3><ul class="chk"><li><span><b>When can I add documents?</b><br>As soon as the trip is approved.</span></li><li><span><b>My manager has not answered.</b><br>After 24 hours the request goes to the travel coordinator.</span></li><li><span><b>What does a mismatch mean?</b><br>A document says something different from your application. Replace the document, or ask the visa team.</span></li></ul><div class="row" style="margin-top:18px"><button class="b p" data-x>Close</button></div>`),
+  help: () => dialog(`<h2>Help</h2><p>Write to the visa team at <b>${esc(M.help)}</b> and quote your application number, like VL-1041. This is a sample address in the demo.</p><h3 style="margin-top:18px">Common questions</h3><ul class="chk"><li><span><b>When can I add documents?</b><br>As soon as the trip is approved.</span></li><li><span><b>My manager has not answered.</b><br>After 24 hours the request goes to the travel coordinator.</span></li><li><span><b>What does a mismatch mean?</b><br>A document says something different from your application. Replace the document, or ask the visa team.</span></li></ul><div class="row" style="margin-top:18px"><button class="b p" data-a="tour" data-x>${icon('play')}Watch the tour</button><button class="b" data-x>Close</button></div>`),
+  tour: () => tour(),
   events: () => { U.allEvents = cur(); render(); },
   submit: () => act(() => api(`/apps/${cur()}/submit`, {}), 'Checklist submitted. The visa team takes it from here.'),
   add: v => addDoc(cur(), v),
@@ -592,4 +620,4 @@ async function boot() {
   M.sample_from = plusDays(new Date().toISOString().slice(0, 10), 40);
   S = M.me ? await api('/state') : null;
 }
-boot().then(render, e => { $('#root').innerHTML = `<p class="boot">${esc(e.message)}<br><br><button class="b" id="retry">Try again</button></p>`; $('#retry').onclick = () => location.reload(); });
+boot().then(() => { render(); if (!M.me && !toured.get()) tour(true); }, e => { $('#root').innerHTML = `<p class="boot">${esc(e.message)}<br><br><button class="b" id="retry">Try again</button></p>`; $('#retry').onclick = () => location.reload(); });
