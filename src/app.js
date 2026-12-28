@@ -47,14 +47,15 @@ export function createApp() {
   const load = async req => {
     const id = sid(req);
     if (!id) return null;
-    const s = await one('SELECT s.user_id, s.ws, u.role, u.name, u.email FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=? AND s.expires_at>?', [sha(id), Date.now()]);
-    return s && { me: { id: s.user_id, role: s.role, name: s.name, email: s.email }, ws: await S.loadWs(s.ws) };
+    const s = await one('SELECT s.user_id, s.ws, u.role, u.name, u.email, u.prev_login FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=? AND s.expires_at>?', [sha(id), Date.now()]);
+    return s && { me: { id: s.user_id, role: s.role, name: s.name, email: s.email, last_login: s.prev_login }, ws: await S.loadWs(s.ws) };
   };
   const signIn = async (req, res, ws, userId) => {
     const old = sid(req);
     if (old) await q('DELETE FROM sessions WHERE id=?', [sha(old)]);
     const t = token(), age = config.sessionDays * R.DAY;
     await q('INSERT INTO sessions VALUES (?,?,?,?)', [sha(t), ws, userId, Date.now() + age]);
+    await q('UPDATE users SET prev_login=last_login, last_login=? WHERE id=?', [Date.now(), userId]);
     res.cookie('vl_sid', t, { httpOnly: true, sameSite: 'strict', secure: config.prod, maxAge: age, path: '/' });
   };
 
@@ -72,9 +73,9 @@ export function createApp() {
   });
   // No mail server is connected in the demo, so the one-time code is shown on screen.
   api.post('/auth/code', signLimit, async (req, res) => {
-    const name = String(req.body?.name || '').trim().slice(0, 80), email = String(req.body?.email || '').trim().toLowerCase().slice(0, 160);
-    if (name.length < 2) throw new S.HttpError(422, 'Enter your name.');
+    const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 160);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new S.HttpError(422, 'Enter a work email address.');
+    const name = String(req.body?.name || '').trim().slice(0, 80) || email.split('@')[0].split(/[._+-]+/).filter(Boolean).map(x => x[0].toUpperCase() + x.slice(1)).join(' ').slice(0, 80) || 'New employee';
     const code = otp();
     await q('REPLACE INTO otps VALUES (?,?,?,0,?)', [sha(email), name, sha(email + code), Date.now() + 10 * 6e4]);
     res.json({ demo_code: code });
@@ -102,7 +103,7 @@ export function createApp() {
   });
   api.get('/meta', async (req, res) => {
     const cur = await load(req);
-    res.json({ me: cur?.me || null, ai: config.hasAI(), countries: R.COUNTRIES, visa_types: R.VISA_TYPES, entry_types: R.ENTRY_TYPES, states: R.STATES, statuses: R.VISA_STATUSES });
+    res.json({ me: cur?.me || null, ai: config.hasAI(), countries: R.COUNTRIES, visa_types: R.VISA_TYPES, entry_types: R.ENTRY_TYPES, states: R.STATES, statuses: R.VISA_STATUSES, minor_note: R.MINOR_NOTE, help: ROLES.admin });
   });
 
   api.use(async (req, _res, next) => {
@@ -118,7 +119,7 @@ export function createApp() {
     if (!Object.hasOwn(R.COUNTRIES, req.query.country)) throw new S.HttpError(422, 'Choose a country.');
     const a = { country: req.query.country, type: req.query.type === 'Personal' ? 'Personal' : 'Official', traveller_count: Math.min(12, Math.max(1, Number(req.query.n) || 1)) };
     const f = R.fees(a);
-    return { fees: f, words: R.inWords(f.total), documents: R.documentsFor(a) };
+    return { fees: f, words: R.inWords(f.total), documents: R.documentsFor(a), minor_note: R.MINOR_NOTE };
   });
   on('post', '/apps', async (me, ws, _p, b) => ({ code: (await S.createApp(me, ws, b)).code }));
   on('post', '/apps/:code/decide', (me, ws, p, b) => S.decide(me, ws, p.code, b.ok === true, b.note));

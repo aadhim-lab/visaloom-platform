@@ -49,7 +49,32 @@ const DOCS = [
   ['invite', 'Invitation letter from the host company', false],
   ['oldpp', 'Old passports, if any', false],
   ['pan', 'PAN card copy, self-attested', false],
+  ['ppcopy', 'Passport photocopies, first and last pages', false],
+  ['deposits', 'Fixed deposit or investment copies', false],
+  ['aadhaar', 'Aadhaar copy with the first 8 digits hidden', false],
 ];
+/** What a good copy looks like, printed under each document on the checklist. */
+const NOTES = {
+  passport: 'The original, signed. It must stay valid for 6 months after you return.',
+  pages: 'Two facing pages with no stamps, in the current passport.',
+  photo: 'Two recent colour photos, 35 by 45 mm, white background, matt finish, face filling most of the frame. Check the consulate page for its exact size.',
+  form: 'Every field filled in, signed exactly as in the passport. A parent signs for anyone under 18.',
+  cover: 'Addressed to the consulate, with the purpose, dates and who pays. You can have it drafted on this page.',
+  company: 'On letterhead, signed and stamped, with your passport number, travel dates and who pays.',
+  bank: 'Personal account, last 6 months, stamped and signed by the bank.',
+  itr: 'The last 3 years, with the acknowledgement page.',
+  ticket: 'A reservation is enough. Do not buy the ticket before the visa is granted.',
+  hotel: 'Every night of the trip covered, in your name.',
+  insurance: 'Cover for the whole stay. Schengen countries ask for at least EUR 30,000. Travellers over 60 may need a medical certificate from the insurer.',
+  address: 'Electricity bill, rent agreement or bank letter from the last 3 months.',
+  invite: 'On the host company letterhead, with your name, passport number, dates and reason.',
+  oldpp: 'Bring every earlier passport, above all those with visas in them.',
+  pan: 'One copy, signed across.',
+  ppcopy: 'Clear colour copies of the first and last pages, and of any page with a visa.',
+  deposits: 'Helps to show funds when the bank balance is low.',
+  aadhaar: 'Only the last 4 digits may be visible.',
+};
+export const MINOR_NOTE = 'For travellers under 18, add the birth certificate, a consent letter from both parents and copies of their passports.';
 /** Documents the checker can read and compare, with the fields it looks for. */
 export const FIELDS = {
   passport: ['name', 'passport_number', 'expiry_date'],
@@ -66,7 +91,8 @@ export function documentsFor(app) {
     if (key === 'invite') must = app.type === 'Official';
     if (key === 'company' && app.type === 'Personal') { name = 'Leave letter or NOC from the employer'; reads = false; }
     if (['AE', 'SG'].includes(app.country) && ['itr', 'address', 'form'].includes(key)) must = false;
-    return { key, name, required: must, readable: Boolean(reads) };
+    const note = key === 'company' && app.type === 'Personal' ? 'On letterhead, with your approved leave dates.' : NOTES[key];
+    return { key, name, note, required: must, readable: Boolean(reads) };
   });
 }
 

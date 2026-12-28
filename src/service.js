@@ -14,7 +14,7 @@ export const loadWs = id => one('SELECT * FROM workspaces WHERE id=?', [id]);
 const event = (ws, code, actor, text, agent = 0, c) => q('INSERT INTO events (ws, app_code, actor, is_agent, text, at) VALUES (?,?,?,?,?,?)', [ws.id, code, actor, agent, text.slice(0, 600), nowOf(ws)], c);
 const email = (ws, code, to, cc, subject, body, c) => q('INSERT INTO emails (ws, app_code, to_addr, cc_addr, subject, body, at) VALUES (?,?,?,?,?,?,?)', [ws.id, code, to, cc, subject, body, nowOf(ws)], c);
 
-const JOIN = `SELECT a.*, u.name AS owner, u.email AS owner_email, u.dept, u.bu, u.cost_centre, u.title, u.emp_no, u.manager_id, m.name AS manager, m.email AS manager_email
+const JOIN = `SELECT a.*, u.name AS owner, u.email AS owner_email, u.company, u.dept, u.bu, u.cost_centre, u.title, u.emp_no, u.manager_id, m.name AS manager, m.email AS manager_email
   FROM applications a JOIN users u ON u.id=a.owner_id LEFT JOIN users m ON m.id=u.manager_id`;
 
 /** Row-level access. Personal trips are private to the traveller and the visa team. */
@@ -40,7 +40,7 @@ async function docsOf(apps) {
 }
 function decorate(ws, a, docs) {
   const today = R.iso(nowOf(ws));
-  return { ...a, documents: docs, readiness: R.readiness(a, docs, today), fees: R.fees(a), country_name: R.COUNTRIES[a.country].name, next: R.nextStatuses(a.visa_status).map(s => ({ status: s, blocked: R.statusBlock(a, docs, s) })) };
+  return { ...a, documents: docs, readiness: R.readiness(a, docs, today), fees: R.fees(a), words: R.inWords(R.fees(a).total), country_name: R.COUNTRIES[a.country].name, next: R.nextStatuses(a.visa_status).map(s => ({ status: s, blocked: R.statusBlock(a, docs, s) })) };
 }
 export async function listApps(me, ws) {
   const rows = (await q(`${JOIN} WHERE a.ws=? ORDER BY a.created_at DESC`, [ws.id])).filter(a => canSee(me, a)).map(shape);
@@ -73,7 +73,7 @@ export async function profile(me, ws, userId) {
   const u = await one('SELECT u.*, m.name AS manager, m.email AS manager_email, m.title AS manager_title FROM users u LEFT JOIN users m ON m.id=u.manager_id WHERE u.ws=? AND u.id=?', [ws.id, id]);
   if (!u) throw new HttpError(404, 'No such person.');
   const c = await one("SELECT name, email, emp_no FROM users WHERE ws=? AND role='coordinator' LIMIT 1", [ws.id]);
-  return { id: u.id, name: u.name, email: u.email, title: u.title, emp_no: u.emp_no, dept: u.dept, bu: u.bu, cost_centre: u.cost_centre, manager: u.manager, manager_email: u.manager_email, manager_title: u.manager_title, coordinator: c, ...open(u.identity_enc) };
+  return { id: u.id, name: u.name, email: u.email, title: u.title, emp_no: u.emp_no, dept: u.dept, bu: u.bu, cost_centre: u.cost_centre, manager: u.manager, manager_email: u.manager_email, manager_title: u.manager_title, company: u.company, coordinator: c, ...open(u.identity_enc) };
 }
 
 export async function createApp(me, ws, body) {

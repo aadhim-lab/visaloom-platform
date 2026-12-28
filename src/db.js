@@ -61,6 +61,10 @@ const migrations = [
       INDEX (ws, at), FOREIGN KEY (ws) REFERENCES workspaces(id) ON DELETE CASCADE)`,
     `CREATE TABLE ai_usage (day CHAR(10) PRIMARY KEY, calls INT NOT NULL DEFAULT 0)`,
   ],
+  [
+    `ALTER TABLE users ADD company VARCHAR(80) NOT NULL DEFAULT 'Meridian Works Ltd', ADD last_login BIGINT NULL, ADD prev_login BIGINT NULL`,
+    `INSERT IGNORE INTO documents (app_id, doc_key, findings) SELECT a.id, k.doc_key, '[]' FROM applications a JOIN (SELECT 'ppcopy' AS doc_key UNION SELECT 'deposits' UNION SELECT 'aadhaar') k`,
+  ],
 ];
 
 export async function migrate() {

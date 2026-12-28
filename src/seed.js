@@ -13,8 +13,8 @@ export async function createWorkspace() {
     const ids = {};
     const user = async (key, role, name, title, dept, bu, cc, n, mgr) => {
       const identity = { passport: `Z000${1400 + n * 23}`, issue: '2021-04-12', expiry: key === 'kabir' ? addDays(today, 205) : '2031-04-11', pan: `SAMPL${String(1000 + n)}X`, mobile: `+91 00000 555${String(n).padStart(2, '0')}` };
-      const r = await q('INSERT INTO users (ws, role, name, email, title, emp_no, dept, bu, cost_centre, manager_id, identity_enc) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-        [ws, role, name, `${name.toLowerCase().replace(' ', '.')}@example.com`, title, `MW${1040 + n}`, dept, bu, cc, mgr ? ids[mgr].id : null, seal(identity)], c);
+      const r = await q('INSERT INTO users (ws, role, name, email, title, emp_no, company, dept, bu, cost_centre, manager_id, identity_enc) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+        [ws, role, name, `${name.toLowerCase().replace(' ', '.')}@example.com`, title, `MW${1040 + n}`, bu === 'Mobility' ? 'Meridian Mobility Ltd' : 'Meridian Works Ltd', dept, bu, cc, mgr ? ids[mgr].id : null, seal(identity)], c);
       ids[key] = { id: r.insertId, name, ...identity, email: `${name.toLowerCase().replace(' ', '.')}@example.com` };
     };
     await user('vikram', 'manager', 'Vikram Sethi', 'General manager', 'Procurement', 'Industrial', 'CC-210', 1);

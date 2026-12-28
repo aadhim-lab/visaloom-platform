@@ -151,3 +151,18 @@ test('each release gets its own script and style addresses', async () => {
     assert.equal((await fetch(new URL(url, new URL('/', base)))).status, 200);
   }
 });
+test('a name is optional at registration and the last sign-in is shown', async () => {
+  const c = client();
+  const { body } = await c('/auth/code', { email: 'neha.iyer@example.org' });
+  assert.equal((await c('/auth/verify', { email: 'neha.iyer@example.org', code: body.demo_code })).status, 200);
+  assert.equal((await c('/meta')).body.me.name, 'Neha Iyer');
+  await as(c, 'employee'); assert.equal((await c('/meta')).body.me.last_login, null);
+  await as(c, 'employee'); assert.ok((await c('/meta')).body.me.last_login > 0);
+});
+test('every checklist document explains itself and new optional ones can be ticked', async () => {
+  const c = client(); await as(c, 'employee');
+  const docs = async () => (await c('/state')).body.apps.find(a => a.code === 'VL-1041').documents;
+  assert.ok((await docs()).every(d => d.note));
+  for (const k of ['ppcopy', 'deposits', 'aadhaar']) assert.equal((await c(`/apps/VL-1041/docs/${k}/tick`, { on: true })).status, 200);
+  assert.ok((await docs()).filter(d => ['ppcopy', 'deposits', 'aadhaar'].includes(d.key)).every(d => d.supplied && !d.required));
+});
