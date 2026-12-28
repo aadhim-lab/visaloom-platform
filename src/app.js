@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import express from 'express';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
@@ -22,7 +23,9 @@ export function createApp() {
   });
   // The host lets browsers keep CSS and JS for a week, so each release needs its own addresses.
   const pub = new URL('../public/', import.meta.url);
-  const page = readFileSync(new URL('index.html', pub), 'utf8').replace(/(href|src)="(app\.(?:css|js))"/g, (_m, attr, file) => `${attr}="${file}?v=${sha(readFileSync(new URL(file, pub))).slice(0, 10)}"`);
+  const files = readdirSync(pub, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => join(f.parentPath, f.name)).sort();
+  const release = sha(files.map(f => sha(readFileSync(f))).join()).slice(0, 10);
+  const page = readFileSync(new URL('index.html', pub), 'utf8').replace(/="(app\.css|app\.js|icon\.svg)"/g, `="$1?v=${release}"`);
   app.get(['/', '/index.html'], (_req, res) => res.set('Cache-Control', 'no-store').type('html').send(page));
   app.use(express.static(pub.pathname, { index: false, maxAge: config.prod ? '5m' : 0 }));
 
