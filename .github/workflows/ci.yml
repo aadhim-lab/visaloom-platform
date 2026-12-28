@@ -7,6 +7,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     services:
       mysql:
         image: mysql:8.4
@@ -15,8 +16,8 @@ jobs:
         options: --health-cmd="mysqladmin ping -uroot -pci-only" --health-interval=5s --health-retries=20
     env: { DB_HOST: 127.0.0.1, DB_NAME: visaloom, DB_USER: visaloom, DB_PASSWORD: ci-only }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm audit --omit=dev --audit-level=high

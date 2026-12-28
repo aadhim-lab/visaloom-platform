@@ -1,7 +1,9 @@
 import mysql from 'mysql2/promise';
 import { config } from './config.js';
 
-export const pool = mysql.createPool({ ...config.db, connectionLimit: 8, charset: 'utf8mb4', supportBigNumbers: true });
+// MySQL 8 may send its login key in the clear. That is only safe when the database is on this machine.
+const local = ['127.0.0.1', 'localhost', '::1'].includes(config.db.host);
+export const pool = mysql.createPool({ ...config.db, allowPublicKeyRetrieval: local, connectionLimit: 8, charset: 'utf8mb4', supportBigNumbers: true });
 
 export const q = async (sql, params = [], c = pool) => (await c.query(sql, params))[0];
 export const one = async (sql, params, c) => (await q(sql, params, c))[0] || null;

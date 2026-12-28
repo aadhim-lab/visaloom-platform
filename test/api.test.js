@@ -26,7 +26,7 @@ before(async () => {
   server = createApp().listen(0);
   base = `http://127.0.0.1:${server.address().port}/api`;
 });
-after(async () => { server.close(); server.closeAllConnections(); fake.close(); fake.closeAllConnections(); await db.pool.end(); });
+after(async () => { server?.close(); server?.closeAllConnections(); fake.close(); fake.closeAllConnections(); await db.pool.end(); });
 
 const jpg = Buffer.concat([Buffer.from('ffd8ffe0', 'hex'), Buffer.alloc(400, 7)]).toString('base64');
 
