@@ -105,7 +105,7 @@ export function copilot(me, ws, messages) {
     }
     const covers = `I cover ${Object.values(R.COUNTRIES).map(c => c.name).join(', ')}.`;
     if (m.intent === 'other' && !m.country) return { exact, text: `I help with visas for work and personal trips. ${covers}` };
-    if (m.elsewhere) return { exact, text: `I do not cover that country yet. ${covers}` };
+    if (m.elsewhere) return { exact, text: `I could not match that to a country I cover. ${covers} Which country is it in?` };
     if (!t.country) return { exact, text: `Tell me where you are going and the dates, for example "Frankfurt, 12 to 18 March, supplier audit". ${covers}` };
     if (!t.from_date || !t.to_date) return { exact, text: `When do you leave for ${R.COUNTRIES[t.country].name}, and when do you return?` };
     const p = await T.my_profile();

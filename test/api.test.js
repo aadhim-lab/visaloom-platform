@@ -182,7 +182,7 @@ test('open model: exact rules answer first, and the model fills what they miss',
   r = await say(c, 'off to the snow festival near Otaru on Feb 3rd and home by the 9th for a client');
   assert.equal(r.mode, 'ai'); assert.equal(r.result.draft.country, 'JP'); assert.match(r.result.draft.from_date, /^20\d\d-02-03$/); assert.match(r.result.draft.to_date, /-02-09$/);
   reply = () => 'trip|XX|05-03|05-08|work|Business';
-  assert.match((await say(c, 'visiting Brazil in May 3 to 8')).result.text, /do not cover/);
+  assert.match((await say(c, 'visiting Brazil in May 3 to 8')).result.text, /could not match/);
 }));
 test('open model: a document it reads is still compared by rules', () => local(async () => {
   const c = client(); await as(c, 'employee');
