@@ -11,7 +11,14 @@ export const config = {
   },
   appKey: env.APP_KEY || '',
   model: env.ANTHROPIC_MODEL || 'claude-opus-5-6',
-  hasAI: () => Boolean(process.env.ANTHROPIC_API_KEY),
+  /** An open model on our own server. It is used unless a Claude key is set. */
+  localUrl: (env.LOCAL_AI_URL || '').replace(/\/+$/, ''),
+  localKey: env.LOCAL_AI_KEY || '',
+  localName: env.LOCAL_AI_NAME || 'Qwen 3.5 2B',
+  localTimeout: Number(env.LOCAL_AI_TIMEOUT_MS) || 45000,
+  /** Which model answers: 'claude', 'local' or '' for built-in rules only. */
+  ai: () => (process.env.ANTHROPIC_API_KEY ? 'claude' : config.localUrl ? 'local' : ''),
+  hasAI: () => config.ai() !== '',
   aiDailyLimit: Number(env.AI_DAILY_LIMIT) || 300,
   sessionDays: 7,
 };

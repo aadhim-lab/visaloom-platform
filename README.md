@@ -24,7 +24,13 @@ This is a proof of concept. All people, fees and appointments are samples, and p
 | Letter writer, approval brief, report assistant | Draft text or filters from case facts | Change anything |
 | Escalation agent | Moves approvals unanswered for 24 hours. A timer, no AI | |
 
-With `ANTHROPIC_API_KEY` set, agents use Claude through the Messages API with a tool loop in `src/ai.js`. Without it, or when the API fails, the same tools run from built-in rules. Every screen says which one answered. The default model, Claude Opus 5.6, requires 30-day data retention at Anthropic.
+Exact rules answer first. What they miss goes to one of these, and every screen says which one answered:
+
+| Setting | Agents run on |
+| --- | --- |
+| `ANTHROPIC_API_KEY` | Claude, through the Messages API with a tool loop in `src/ai.js`. The default model, Claude Opus 5.6, requires 30-day data retention at Anthropic |
+| `LOCAL_AI_URL` and `LOCAL_AI_KEY` | A small open model on your own server (`src/local.js`, set up with `deploy/ai-server.yml`). It reads trip messages, report questions and document pictures. Letters, briefs and case suggestions stay on built-in rules, because a small model gets facts wrong there |
+| Neither, or when the model is down | Built-in rules |
 
 ## Run it
 
@@ -46,9 +52,11 @@ src/rules.js       business rules: documents, fees, readiness, status order
 src/service.js     permissions and every change to a case
 src/agents.js      the agents and their tools
 src/ai.js          Claude calls and the daily limit
+src/local.js       the open model on your own server
 src/app.js         HTTP routes, sign-in, limits
 src/seed.js        the sample workspace each visitor gets
 public/            the interface, no build step
+deploy/            the open model's server definition
 ```
 
 See [docs/security.md](docs/security.md) for the security model and what is still needed before real customers use it.

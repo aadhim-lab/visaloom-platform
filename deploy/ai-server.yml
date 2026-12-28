@@ -1,0 +1,51 @@
+# The open model behind Visaloom's agents, for one server that already runs Traefik.
+# It only adds containers, is capped at 4 processor cores and 4 GB, and gives way to other work.
+# Set AI_KEY and AI_HOST in the project's environment. The site needs the same key as LOCAL_AI_KEY.
+services:
+  model:
+    image: curlimages/curl@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+    user: "0:0"
+    restart: "no"
+    volumes: ["weights:/models"]
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        get() {
+          if [ -f "/models/$$1" ] && echo "$$2  /models/$$1" | sha256sum -c -s; then return; fi
+          T=$$(curl -fsS "https://auth.docker.io/token?service=registry.docker.io&scope=repository:ai/qwen3.5:pull" | sed 's/.*"token":"\([^"]*\)".*/\1/')
+          curl -fsSL --retry 5 -H "Authorization: Bearer $$T" -o "/models/$$1.part" "https://registry-1.docker.io/v2/ai/qwen3.5/blobs/sha256:$$2"
+          echo "$$2  /models/$$1.part" | sha256sum -c -s
+          mv "/models/$$1.part" "/models/$$1"
+        }
+        get model.gguf aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223
+        get vision.gguf 7035e9cb8d7c6a9681d07eef9a364783e86ea4cd73faab2eabb4f43a101830c7
+        echo ready
+  ai:
+    image: ghcr.io/ggml-org/llama.cpp@sha256:f4f011fbe563d864a1cac994d9f12962c58ce6b2cc62eaf75da758a85e2fb6b2
+    depends_on: { model: { condition: service_completed_successfully } }
+    restart: unless-stopped
+    command: ["-m", "/models/model.gguf", "--mmproj", "/models/vision.gguf", "--host", "0.0.0.0", "--port", "8080", "-c", "8192", "-np", "1", "-t", "4", "--cache-ram", "512", "--no-webui", "--no-slots"]
+    environment: { LLAMA_API_KEY: "${AI_KEY:?set AI_KEY}" }
+    volumes: ["weights:/models:ro"]
+    read_only: true
+    tmpfs: ["/tmp", "/root"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 4
+    cpu_shares: 256
+    mem_limit: 4g
+    pids_limit: 256
+    logging: { driver: json-file, options: { max-size: 5m, max-file: "2" } }
+    healthcheck: { test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"], interval: 30s, timeout: 5s, retries: 5, start_period: 120s }
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.visaloom-ai.rule=Host(`${AI_HOST:?set AI_HOST}`) && (Path(`/v1/chat/completions`) || Path(`/health`))
+      - traefik.http.routers.visaloom-ai.entrypoints=websecure
+      - traefik.http.routers.visaloom-ai.tls.certresolver=letsencrypt
+      - traefik.http.routers.visaloom-ai.middlewares=visaloom-ai-rate,visaloom-ai-size
+      - traefik.http.middlewares.visaloom-ai-rate.ratelimit.average=5
+      - traefik.http.middlewares.visaloom-ai-rate.ratelimit.burst=20
+      - traefik.http.middlewares.visaloom-ai-size.buffering.maxRequestBodyBytes=6000000
+      - traefik.http.services.visaloom-ai.loadbalancer.server.port=8080
+volumes:
+  weights:

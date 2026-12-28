@@ -34,6 +34,8 @@ test('trips are read from plain English', () => {
   assert.deepEqual(p('Frankfurt, 12 to 18 March, supplier audit'), ['DE', '2027-03-12', '2027-03-18', 'Official']);
   assert.deepEqual(p('family holiday in Tokyo from 28 April to 4 May'), ['JP', '2027-04-28', '2027-05-04', 'Personal']);
   assert.deepEqual(p('Dubai from Jan 5 to Jan 9'), ['AE', '2027-01-05', '2027-01-09', 'Official']);
+  assert.deepEqual(p('5 days in Melbourne starting 3 May'), ['AU', '2027-05-03', '2027-05-07', 'Official']);
+  assert.equal(p('visiting the US')[0], 'US'); assert.equal(p('can you help us')[0], null);
   assert.deepEqual(p('I need help'), [null, null, null, 'Official']);
   assert.equal(R.parseTrip('Paris 30 to 31 February', '2026-12-28').from_date, null);
 });
@@ -53,4 +55,10 @@ test('application validation catches bad travellers', () => {
   assert.ok(R.validateApplication({ ...b, consent: 'yes' }, '2026-12-28').errors.consent);
   assert.ok(R.validateApplication({ ...b, from_date: '2026-12-28' }, '2026-12-28').errors.from_date);
   assert.ok(R.validateApplication({ ...b, country: 'constructor' }, '2026-12-28').errors.country);
+});
+test('report questions become filters', () => {
+  const f = x => Object.fromEntries(Object.entries(R.parseReport(x, '2026-12-28', ['Rohit Jain'])).filter(e => e[1]));
+  assert.deepEqual(f("Rohit's visas approved since 1 October"), { status: 'Visa approved', from: '2026-10-01', name: 'Rohit Jain' });
+  assert.deepEqual(f('trips rejected in November'), { approval: 'Rejected', from: '2026-11-01', to: '2026-11-30' });
+  assert.deepEqual(f('files waiting to be submitted'), { status: 'Ready for submission' });
 });

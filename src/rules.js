@@ -3,16 +3,16 @@ export const DAY = 864e5;
 
 /** Sample rate card in INR. Confirm every figure against the embassy before using it with real applicants. */
 export const COUNTRIES = {
-  DE: { name: 'Germany', schengen: true, days: 15, embassy: 9900, centre: 2100, aliases: ['frankfurt', 'berlin', 'munich', 'hamburg'] },
-  FR: { name: 'France', schengen: true, days: 15, embassy: 9900, centre: 2300, aliases: ['paris', 'lyon', 'nice'] },
-  NL: { name: 'Netherlands', schengen: true, days: 15, embassy: 9900, centre: 2000, aliases: ['amsterdam', 'rotterdam', 'holland'] },
-  GB: { name: 'United Kingdom', days: 15, embassy: 16500, centre: 2200, aliases: ['uk', 'london', 'manchester', 'england', 'britain'] },
-  US: { name: 'United States', days: 30, embassy: 17000, centre: 0, aliases: ['usa', 'america', 'new york', 'chicago', 'san francisco'] },
-  AE: { name: 'United Arab Emirates', days: 4, embassy: 7200, centre: 0, aliases: ['uae', 'dubai', 'abu dhabi'] },
-  SG: { name: 'Singapore', days: 5, embassy: 2400, centre: 800, aliases: [] },
-  JP: { name: 'Japan', days: 7, embassy: 1800, centre: 900, aliases: ['tokyo', 'osaka'] },
-  AU: { name: 'Australia', days: 20, embassy: 11800, centre: 1700, aliases: ['sydney', 'melbourne'] },
-  CA: { name: 'Canada', days: 30, embassy: 10600, centre: 2100, aliases: ['toronto', 'vancouver'] },
+  DE: { name: 'Germany', schengen: true, days: 15, embassy: 9900, centre: 2100, aliases: ['frankfurt', 'berlin', 'munich', 'hamburg', 'cologne', 'stuttgart', 'dusseldorf', 'düsseldorf', 'hannover', 'leipzig', 'nuremberg', 'german'] },
+  FR: { name: 'France', schengen: true, days: 15, embassy: 9900, centre: 2300, aliases: ['paris', 'lyon', 'nice', 'marseille', 'toulouse', 'bordeaux', 'strasbourg', 'french'] },
+  NL: { name: 'Netherlands', schengen: true, days: 15, embassy: 9900, centre: 2000, aliases: ['amsterdam', 'rotterdam', 'holland', 'the hague', 'eindhoven', 'utrecht', 'dutch'] },
+  GB: { name: 'United Kingdom', days: 15, embassy: 16500, centre: 2200, aliases: ['uk', 'london', 'manchester', 'england', 'britain', 'birmingham', 'leeds', 'glasgow', 'edinburgh', 'scotland', 'british'] },
+  US: { name: 'United States', days: 30, embassy: 17000, centre: 0, aliases: ['usa', 'america', 'new york', 'chicago', 'san francisco', 'los angeles', 'boston', 'houston', 'dallas', 'seattle', 'washington', 'american', 'las vegas'] },
+  AE: { name: 'United Arab Emirates', days: 4, embassy: 7200, centre: 0, aliases: ['uae', 'dubai', 'abu dhabi', 'sharjah', 'emirates'] },
+  SG: { name: 'Singapore', days: 5, embassy: 2400, centre: 800, aliases: ['singapur'] },
+  JP: { name: 'Japan', days: 7, embassy: 1800, centre: 900, aliases: ['tokyo', 'osaka', 'kyoto', 'nagoya', 'yokohama', 'japanese'] },
+  AU: { name: 'Australia', days: 20, embassy: 11800, centre: 1700, aliases: ['sydney', 'melbourne', 'perth', 'brisbane', 'adelaide', 'canberra', 'australian'] },
+  CA: { name: 'Canada', days: 30, embassy: 10600, centre: 2100, aliases: ['toronto', 'vancouver', 'montreal', 'ottawa', 'calgary', 'canadian'] },
 };
 export const VISA_TYPES = ['Business', 'Tourist', 'Conference', 'Transit'];
 export const ENTRY_TYPES = ['Single', 'Double', 'Multiple'];
@@ -240,6 +240,7 @@ export function parseTrip(text, today) {
   const s = ` ${text.toLowerCase().replace(/[,]/g, ' ')} `;
   let country = null;
   for (const [k, c] of Object.entries(COUNTRIES)) if ([c.name.toLowerCase(), ...c.aliases].some(a => new RegExp(`\\b${a}\\b`).test(s))) { country = k; break; }
+  if (!country && /\bUS\b/.test(text)) country = 'US'; // lower-case "us" is a pronoun
   const dates = [...s.matchAll(/\b(\d{4}-\d\d-\d\d)\b/g)].map(m => m[1]).filter(isDate);
   if (dates.length < 2) {
     const mk = (d, m) => {
@@ -249,13 +250,52 @@ export function parseTrip(text, today) {
       return isDate(v()) ? v() : null;
     };
     const mon = MONTHS.join('|');
+    const long = s.match(/\b(\d{1,2}) (day|week)s?\b/), start = long && s.match(new RegExp(`\\b(?:from|starting|on|beginning)\\s+(?:the\\s+)?(?:(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${mon})|(${mon})[a-z]*\\s+(\\d{1,2}))`));
     const r = s.match(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:-|to|until|till|–)\\s*(\\d{1,2})(?:st|nd|rd|th)?\\s+(${mon})`));
-    if (r) dates.splice(0, 9, mk(+r[1], MONTHS.indexOf(r[3])), mk(+r[2], MONTHS.indexOf(r[3])));
+    const a = start && mk(+(start[1] || start[4]), MONTHS.indexOf(start[2] || start[3]));
+    if (a) dates.splice(0, 9, a, addDays(a, long[1] * (long[2] === 'week' ? 7 : 1) - 1));
+    else if (r) dates.splice(0, 9, mk(+r[1], MONTHS.indexOf(r[3])), mk(+r[2], MONTHS.indexOf(r[3])));
     else for (const m of s.matchAll(new RegExp(`\\b(?:(\\d{1,2})(?:st|nd|rd|th)?\\s+(${mon})[a-z]*|(${mon})[a-z]*\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b)`, 'g'))) dates.push(mk(+(m[1] || m[4]), MONTHS.indexOf(m[2] || m[3])));
   }
   const [from, to] = dates.filter(Boolean);
-  const personal = /\b(holiday|vacation|family|personal|honeymoon|tourist|tourism|leisure)\b/.test(s);
+  const personal = /\b(holidays?|vacation|family|personal|honeymoon|tourist|tourism|leisure|wife|husband|kids|children|son|daughter|parents)\b/.test(s);
   return { country, from_date: from || null, to_date: to && to >= from ? to : null, type: personal ? 'Personal' : 'Official', visa_type: personal ? 'Tourist' : /\bconference|summit|expo\b/.test(s) ? 'Conference' : 'Business', entry: /\bmultiple\b/.test(s) ? 'Multiple' : 'Single' };
+}
+
+/** What a message is about, when its words make that plain. Otherwise null, and the model decides. */
+export function plainIntent(text) {
+  const t = text.toLowerCase();
+  if (/\bvl-?\d+|\b(status|track|where is|any (update|news)|my (cases?|applications?|visas?|files?|passport)|my trip\?|approved? my)\b/.test(t)) return 'status';
+  if (/\b(documents?|papers?|checklist|needed|requirements?|required?|compulsory|mandatory|costs?|fees?|price|how (long|much|many|early|soon)|what do i need|kitn[aie]|kharcha|chahiye)\b/.test(t)) return 'rules';
+  return null;
+}
+
+const STAGE = [
+  ['Data mismatch', /mismatch|do(es)? ?n[o']?t match|wrong|errors?\b/], ['Passport delivered', /delivered|passports? (returned|given back|handed)|returned passports?/],
+  ['Ready for submission', /ready|(waiting|prepared|about) to (be )?(submit|go|file)|can (now )?submit/], ['Collected from consulate', /collected/], ['Documents in order', /in order|papers are (fine|complete)/],
+  ['Visa rejected', /visas?\b.*\b(refused|rejected|denied|turned down)|(refused|rejected|denied) (visas?|by the (consulate|embassy))|(consulate|embassy) (refused|rejected|denied)/],
+  ['Visa approved', /visas?\b.*\b(approved|granted|issued|came through|received)|(approved|granted|issued) visas?|(got|received) (a|the|their|his|her) visa/],
+  ['Submitted to consulate', /submitted|(at|with) the (consulate|embassy)/],
+];
+/** Turns a report question into filters by its words. */
+export function parseReport(text, today, names = []) {
+  const t = text.toLowerCase(), stage = STAGE.find(x => x[1].test(t))?.[0] || '';
+  const approval = stage ? '' : /pending|waiting|not (yet )?(answered|cleared|approved)|(needs?|awaiting) approval/.test(t) ? 'Pending' : /reject|refused|declined|turned down/.test(t) ? 'Rejected' : /approved/.test(t) ? 'Approved' : '';
+  const name = names.find(n => t.includes(n.toLowerCase())) || names.find(n => new RegExp(`\\b${n.split(' ')[0].toLowerCase()}\\b`).test(t)) || '';
+  return { country: parseTrip(text, today).country || '', type: /personal|private|holiday/.test(t) ? 'Personal' : /official|work|business/.test(t) ? 'Official' : '', approval, status: stage, ...parsePeriod(text, today), name };
+}
+
+/** Dates in a report question look back, unlike trip dates: "since 1 December", "in November", "last 30 days". */
+export function parsePeriod(text, today) {
+  const t = text.toLowerCase(), mon = MONTHS.join('|'), out = { from: '', to: '' };
+  const past = (d, m) => { let y = +today.slice(0, 4); const v = () => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`; if (v() > today) y--; return isDate(v()) ? v() : ''; };
+  const one = (word) => { const r = t.match(new RegExp(`\\b(?:${word})\\s+(?:(\\d{1,2})(?:st|nd|rd|th)?\\s+)?(${mon})[a-z]*(?:\\s+(\\d{1,2})(?!\\d))?`)); return r && past(+(r[1] || r[3] || 1), MONTHS.indexOf(r[2])); };
+  const inside = t.match(new RegExp(`\\b(?:in|during|for)\\s+(${mon})[a-z]*\\b(?!\\s*\\d)`)), last = t.match(/last (\d+) days?/);
+  if (inside) { out.from = past(1, MONTHS.indexOf(inside[1])); out.to = addDays(addMonths(out.from, 1), -1); }
+  out.from = one('since|after|from') || out.from; out.to = one('before|until|till|to') || out.to;
+  if (last) out.from = addDays(today, -Math.min(+last[1], 3650));
+  if (t.includes('this month')) out.from = `${today.slice(0, 7)}-01`;
+  return out;
 }
 
 export const passportOk = p => /^[A-Z][0-9]{7}$/.test(p);

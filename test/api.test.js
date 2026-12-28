@@ -7,6 +7,10 @@ let reply; const seen = [];
 const fake = http.createServer(async (req, res) => {
   let s = ''; for await (const c of req) s += c;
   const body = JSON.parse(s); seen.push(body);
+  if (req.url === '/v1/chat/completions') { // the open model on our own server
+    const t = reply(body, req.headers.authorization);
+    res.writeHead(typeof t === 'string' ? 200 : t.status); return res.end(JSON.stringify({ choices: [{ message: { content: t } }] }));
+  }
   const r = reply(body);
   res.writeHead(r.status || 200, { 'content-type': 'application/json' });
   res.end(JSON.stringify(r.status ? { type: 'error', error: { type: 'api_error', message: 'down' } } : { id: 'msg_1', type: 'message', role: 'assistant', model: body.model, usage: { input_tokens: 1, output_tokens: 1 }, ...r }));
@@ -14,12 +18,13 @@ const fake = http.createServer(async (req, res) => {
 const text = t => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: t }] });
 const use = (...c) => ({ stop_reason: 'tool_use', content: c.map(([name, input], i) => ({ type: 'tool_use', id: `tu_${i}`, name, input })) });
 
-let base, server, jobs, db;
+let base, server, jobs, db, config;
 before(async () => {
   await new Promise(r => fake.listen(0, r));
-  process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${fake.address().port}`;
+  process.env.LOCAL_AI_KEY = 'k'; process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${fake.address().port}`;
   delete process.env.ANTHROPIC_API_KEY;
   db = await import('../src/db.js');
+  config = (await import('../src/config.js')).config;
   const { createApp } = await import('../src/app.js');
   await db.migrate();
   await db.q('DELETE FROM ai_usage');
@@ -166,3 +171,32 @@ test('every checklist document explains itself and new optional ones can be tick
   for (const k of ['ppcopy', 'deposits', 'aadhaar']) assert.equal((await c(`/apps/VL-1041/docs/${k}/tick`, { on: true })).status, 200);
   assert.ok((await docs()).filter(d => ['ppcopy', 'deposits', 'aadhaar'].includes(d.key)).every(d => d.supplied && !d.required));
 });
+
+const local = async fn => { config.localUrl = `http://127.0.0.1:${fake.address().port}`; seen.length = 0; try { await fn(); } finally { config.localUrl = ''; } };
+const say = (c, text) => finish(c, c('/copilot', { messages: [{ role: 'user', text }] }));
+test('open model: exact rules answer first, and the model fills what they miss', () => local(async () => {
+  const c = client(); await as(c, 'employee');
+  let r = await say(c, 'Frankfurt, 12 to 18 March, supplier audit');
+  assert.equal(r.mode, 'rules'); assert.equal(r.result.draft.country, 'DE'); assert.equal(seen.length, 0, 'the model is not needed');
+  reply = (b, auth) => { assert.equal(auth, 'Bearer k'); assert.ok(b.grammar); return 'trip|JP|02-03|02-09|work|Business'; };
+  r = await say(c, 'be in Sapporo on Feb 3rd till the 9th for a client');
+  assert.equal(r.mode, 'ai'); assert.equal(r.result.draft.country, 'JP'); assert.match(r.result.draft.from_date, /^20\d\d-02-03$/); assert.match(r.result.draft.to_date, /-02-09$/);
+  reply = () => 'trip|XX|05-03|05-08|work|Business';
+  assert.match((await say(c, 'visiting Brazil in May 3 to 8')).result.text, /do not cover/);
+}));
+test('open model: a document it reads is still compared by rules', () => local(async () => {
+  const c = client(); await as(c, 'employee');
+  reply = () => 'ANANYA RAO|Z0009999|2031-04-11';
+  const r = await finish(c, c('/apps/VL-1041/docs/passport/file', { image: jpg, media: 'image/jpeg' }));
+  assert.equal(r.mode, 'ai'); assert.match(r.result.text, /Passport number/);
+  const pdf = Buffer.concat([Buffer.from('%PDF-1.4'), Buffer.alloc(400, 7)]).toString('base64');
+  assert.equal((await finish(c, c('/apps/VL-1041/docs/bank/file', { image: pdf, media: 'application/pdf' }))).mode, 'rules');
+}));
+test('open model: when it is down or answers nonsense, rules finish the job', () => local(async () => {
+  const c = client(); await as(c, 'coordinator');
+  for (const bad of [{ status: 503 }, 'nonsense']) {
+    reply = () => bad;
+    const r = await finish(c, c('/report', { question: 'anything odd in Japan' }));
+    assert.equal(r.state, 'done'); assert.equal(r.result.filters.country, 'JP');
+  }
+}));

@@ -3,13 +3,14 @@ import { config } from './config.js';
 import { open, seal } from './crypto.js';
 import { one, q } from './db.js';
 import { readJson, runTools, writeText } from './ai.js';
+import { readPicture, readReport, readTrip } from './local.js';
 import * as R from './rules.js';
 import * as S from './service.js';
 
 /** Starts a run in the background. The browser polls it, so long AI calls never hit a proxy timeout. */
-async function start(me, ws, agent, code, live, fallback) {
+async function start(me, ws, agent, code, way, fallback) {
   const id = randomUUID(), steps = [];
-  const mode = live && config.hasAI() ? 'ai' : 'rules';
+  const live = way?.[config.ai()], mode = live ? 'ai' : 'rules';
   await q('INSERT INTO runs (id, ws, user_id, agent, app_code, mode, steps, at) VALUES (?,?,?,?,?,?,?,?)', [id, ws.id, me.id, agent, code, mode, seal([]), S.nowOf(ws)]);
   const step = async (title, detail = '') => {
     steps.push({ title, detail: String(detail).slice(0, 500) });
@@ -19,7 +20,7 @@ async function start(me, ws, agent, code, live, fallback) {
     let result, used = mode;
     try {
       if (mode === 'ai') {
-        try { result = await live(step); } catch (e) {
+        try { result = await live(step); if (result.exact) used = 'rules'; } catch (e) {
           if (e instanceof S.HttpError) throw e;
           console.error('AI call failed:', e.status || '', e.message);
           used = 'rules';
@@ -77,7 +78,43 @@ export function copilot(me, ws, messages) {
     };
     return T;
   };
-  return start(me, ws, 'copilot', null, async step => {
+  const plain = async (step, read) => {
+    const T = make(step), last = turns.at(-1).content, said = turns.filter(t => t.role === 'user').map(t => t.content);
+    const code = last.toUpperCase().match(/VL-\d+/)?.[0];
+    if (code) {
+      const a = (await S.listApps(me, ws)).find(x => x.code === code);
+      await step('Checked applications', code);
+      if (!a) return { text: `I can't find ${code} among the applications you can open.` };
+      opened = code;
+      const f = a.documents.flatMap(d => d.findings.map(x => x.message));
+      return { open: opened, text: `${code} to ${a.country_name}: ${a.visa_status.toLowerCase()}, approval ${a.approval.toLowerCase()}, file readiness ${a.readiness.score} of 100.${f.length ? ` To fix: ${f.join(' ')}` : ''}${a.readiness.missing.length ? ` Still missing: ${a.readiness.missing.join(', ')}.` : ''}` };
+    }
+    const m = await read(said, today), exact = m.exact;
+    if (m.intent === 'status') {
+      const l = await T.my_cases();
+      return { exact, text: l.length ? l.slice(0, 6).map(a => `${a.code} ${a.country}: ${a.approval === 'Pending' ? 'waiting for approval' : a.status}`).join('\n') : 'You have no applications yet.' };
+    }
+    let t = m;
+    if (!t.country || !t.to_date) {
+      const all = R.parseTrip(said.join(' . '), today);
+      t = { ...t, country: t.country || all.country, from_date: t.to_date ? t.from_date : all.from_date, to_date: t.to_date || all.to_date };
+    }
+    if (t.country && m.intent === 'rules' && !m.to_date) {
+      const r = await T.visa_rules({ country: t.country, trip_type: t.type });
+      return { exact, text: `${r.country} takes about ${r.processing_days} days. You need: ${r.required_documents.join(', ')}. Sample cost INR ${r.sample_total_inr.toLocaleString('en-IN')} including our fee.` };
+    }
+    const covers = `I cover ${Object.values(R.COUNTRIES).map(c => c.name).join(', ')}.`;
+    if (m.intent === 'other' && !m.country) return { exact, text: `I help with visas for work and personal trips. ${covers}` };
+    if (m.elsewhere) return { exact, text: `I do not cover that country yet. ${covers}` };
+    if (!t.country) return { exact, text: `Tell me where you are going and the dates, for example "Frankfurt, 12 to 18 March, supplier audit". ${covers}` };
+    if (!t.from_date || !t.to_date) return { exact, text: `When do you leave for ${R.COUNTRIES[t.country].name}, and when do you return?` };
+    const p = await T.my_profile();
+    let r;
+    try { r = await T.prepare_draft({ ...t, trip_type: t.type, purpose: said.find(x => R.parseTrip(x, today).country) || '' }); } catch (e) { return { text: e.message }; }
+    const short = p.passport_expiry && p.passport_expiry < R.addMonths(t.to_date, 6);
+    return { exact, draft, text: `Your ${R.COUNTRIES[t.country].name} draft is ready. File it by ${r.latest_filing_date}${r.days_in_hand < 7 ? ', which is tight' : ''}.${short ? ` Your passport expires ${p.passport_expiry}, less than 6 months after you return, so renew it first.` : ''} Review the draft and submit it when it looks right.` };
+  };
+  return start(me, ws, 'copilot', null, { claude: async step => {
     const T = make(step), codes = Object.entries(R.COUNTRIES).map(([k, c]) => `${k} ${c.name}`).join(', ');
     const text = await runTools({
       system: `You are the trip copilot in Visaloom, a corporate visa platform in India. Today is ${today}. The user is ${me.name}, role ${me.role}.
@@ -94,38 +131,11 @@ Reply in at most 90 words of plain text with no Markdown. ${DATA}`,
       ],
     });
     return { text: text || 'Done.', draft };
-  }, async step => {
-    const T = make(step), last = turns.at(-1).content, said = turns.filter(t => t.role === 'user').map(t => t.content);
-    const code = last.toUpperCase().match(/VL-\d+/)?.[0];
-    if (code) {
-      const a = (await S.listApps(me, ws)).find(x => x.code === code);
-      await step('Checked applications', code);
-      if (!a) return { text: `I can't find ${code} among the applications you can open.` };
-      opened = code;
-      const f = a.documents.flatMap(d => d.findings.map(x => x.message));
-      return { open: opened, text: `${code} to ${a.country_name}: ${a.visa_status.toLowerCase()}, approval ${a.approval.toLowerCase()}, file readiness ${a.readiness.score} of 100.${f.length ? ` To fix: ${f.join(' ')}` : ''}${a.readiness.missing.length ? ` Still missing: ${a.readiness.missing.join(', ')}.` : ''}` };
-    }
-    if (/\b(status|track|where is|my (cases|applications|visas?)|pending)\b/i.test(last)) {
-      const l = await T.my_cases();
-      return { text: l.length ? l.slice(0, 6).map(a => `${a.code} ${a.country}: ${a.approval === 'Pending' ? 'waiting for approval' : a.status}`).join('\n') : 'You have no applications yet.' };
-    }
-    let t = R.parseTrip(last, today);
-    if (!t.country || !t.to_date) {
-      const all = R.parseTrip(said.join(' . '), today);
-      t = { ...t, country: t.country || all.country, from_date: t.to_date ? t.from_date : all.from_date, to_date: t.to_date || all.to_date };
-    }
-    if (t.country && /\b(document|checklist|need|require|cost|fee|how long|price)/i.test(last) && !R.parseTrip(last, today).to_date) {
-      const r = await T.visa_rules({ country: t.country, trip_type: t.type });
-      return { text: `${r.country} takes about ${r.processing_days} days. You need: ${r.required_documents.join(', ')}. Sample cost INR ${r.sample_total_inr.toLocaleString('en-IN')} including our fee.` };
-    }
-    if (!t.country) return { text: `Tell me where you are going and the dates, for example "Frankfurt, 12 to 18 March, supplier audit". I cover ${Object.values(R.COUNTRIES).map(c => c.name).join(', ')}.` };
-    if (!t.from_date || !t.to_date) return { text: `When do you leave for ${R.COUNTRIES[t.country].name}, and when do you return?` };
-    const p = await T.my_profile();
-    let r;
-    try { r = await T.prepare_draft({ ...t, trip_type: t.type, purpose: said.find(x => R.parseTrip(x, today).country) || '' }); } catch (e) { return { text: e.message }; }
-    const short = p.passport_expiry && p.passport_expiry < R.addMonths(t.to_date, 6);
-    return { draft, text: `Your ${R.COUNTRIES[t.country].name} draft is ready. File it by ${r.latest_filing_date}${r.days_in_hand < 7 ? ', which is tight' : ''}.${short ? ` Your passport expires ${p.passport_expiry}, less than 6 months after you return, so renew it first.` : ''} Review the draft and submit it when it looks right.` };
-  });
+  }, local: async step => plain(step, async (said, day) => {
+    const t = await readTrip(said, day);
+    if (!t.exact) await step('Understood your message', `${{ trip: 'A new trip', rules: 'A question about visa rules', status: 'A question about your applications', other: 'Something else' }[t.intent]}${t.country ? `, ${R.COUNTRIES[t.country].name}` : ''}`);
+    return t;
+  }) }, step => plain(step, (said, day) => ({ ...R.parseTrip(said.at(-1), day), intent: R.plainIntent(said.at(-1)), exact: true })));
 }
 
 // Document checker
@@ -143,20 +153,25 @@ export async function checkDocument(me, ws, code, key, { image, media, specimen 
     if (fields) await step('Compared with the application', findings.length ? `${findings.length} to fix` : 'Everything matches');
     return { doc: key, findings, text: !fields ? 'Saved. The visa team will check this one by hand.' : findings.length ? findings.map(f => f.message).join(' ') : `${d.name} matches the application.` };
   };
-  return start(me, ws, 'documents', code, d.readable ? async step => {
+  return start(me, ws, 'documents', code, d.readable ? { claude: async step => {
     const fields = await readJson(
       `You read travel documents. Copy only what is printed. Give dates as YYYY-MM-DD and amounts as plain numbers. Use an empty string for anything missing or unreadable. ${DATA}`,
       [{ type: kind, source: { type: 'base64', media_type: media, data: image } }, { type: 'text', text: `This should be: ${d.name}. Read these fields.` }],
       Object.fromEntries(R.FIELDS[key].map(k => [k, k.replaceAll('_', ' ')])));
     await step('Read the document', Object.entries(fields).map(([k, v]) => `${k.replaceAll('_', ' ')}: ${v || 'unreadable'}`).join(', '));
-    return save(step, fields, 'Claude');
-  } : null, async step => {
+    return save(step, fields, 'Live AI');
+  }, ...(kind === 'image' ? { local: async step => {
+    await step('Reading the document', 'This takes about 10 seconds');
+    const fields = await readPicture(R.FIELDS[key], d.name, image, media);
+    await step('Read the document', Object.entries(fields).map(([k, v]) => `${k.replaceAll('_', ' ')}: ${v || 'unreadable'}`).join(', '));
+    return save(step, fields, 'Live AI');
+  } } : {}) } : null, async step => {
     if (d.readable && specimen) {
       const f = R.specimen(key, a, specimen === 'error' ? 'error' : 'clean');
       await step('Read the sample document', Object.entries(f).map(([k, v]) => `${k.replaceAll('_', ' ')}: ${v}`).join(', '));
       return save(step, f, 'Built-in rules');
     }
-    await step('Saved for a manual check', d.readable ? 'Reading uploads needs live AI, which is off.' : 'This document has no fields to compare.');
+    await step('Saved for a manual check', d.readable ? (config.ai() === 'local' ? 'The free model reads pictures only, so a person checks PDF files.' : 'Reading uploads needs live AI, which is off or busy.') : 'This document has no fields to compare.');
     return save(step, null, null);
   });
 }
@@ -192,7 +207,7 @@ export async function caseAgent(me, ws, code) {
       },
     };
   };
-  return start(me, ws, 'case', code, async step => {
+  return start(me, ws, 'case', code, { claude: async step => {
     const T = make(step);
     const text = await runTools({
       system: `You are the case agent for a visa operations team. Today is ${R.iso(S.nowOf(ws))}. Work case ${code} one step forward.
@@ -209,7 +224,7 @@ Finish with a brief for the team, at most 70 words, no Markdown: where the case 
       ],
     });
     return { text: text || 'Done.' };
-  }, async step => {
+  } }, async step => {
     const T = make(step), c = await T.read_case(), a = await S.getApp(me, ws, code);
     if (R.VISA_STATUSES.indexOf(a.visa_status) >= 3) return { text: `${code} is at "${a.visa_status}". From here only a person moves it, so there is nothing for me to suggest.` };
     if (a.approval === 'Pending') return { text: `${code} is waiting for ${a.approver_role === 'coordinator' ? 'the travel coordinator' : a.manager} to approve the trip. Nothing else can move until then.` };
@@ -234,11 +249,11 @@ export async function letter(me, ws, code) {
   if (a.owner_id !== me.id && me.role !== 'admin') throw new S.HttpError(403, 'Only the applicant or the visa team can draft this letter.');
   const t = a.travellers[0], c = R.COUNTRIES[a.country];
   const facts = { applicant: t.name, passport: t.passport, job: a.title, department: a.dept, destination: c.name, from: long(a.from_date), to: long(a.to_date), visa: a.visa_type, trip: a.type, purpose: a.purpose };
-  return start(me, ws, 'letter', code, async step => {
+  return start(me, ws, 'letter', code, { claude: async step => {
     const text = await writeText(`Write a covering letter from a visa applicant to a consulate. Use only the facts given. Do not invent hotels, hosts, salaries or history. Formal plain English, under 220 words, no Markdown, no placeholders in brackets. ${DATA}`, JSON.stringify(facts));
     await step('Wrote the letter', `${text.split(/\s+/).length} words, using only facts in the application`);
     return { text };
-  }, async step => {
+  } }, async step => {
     await step('Filled the letter template', 'Using only facts in the application');
     return { text: `To the Visa Officer\nConsulate of ${c.name}\n\nSubject: ${a.visa_type} visa application of ${t.name}\n\nDear Sir or Madam,\n\nI am ${t.name}, ${a.title}, holding Indian passport ${t.passport}. I wish to visit ${c.name} from ${long(a.from_date)} to ${long(a.to_date)}${a.purpose ? ` for the following reason: ${a.purpose}` : ''}.\n\n${a.type === 'Official' ? 'My employer has approved this trip and its covering letter is enclosed.' : 'I will pay for this trip myself, and my bank statement is enclosed.'} I will return to India on ${long(a.to_date)} to resume my duties.\n\nMy application form and supporting documents are attached. Please contact me if you need anything further.\n\nYours faithfully,\n${t.name}` };
   });
@@ -249,10 +264,10 @@ export async function brief(me, ws, code) {
   const others = (await S.listApps(me, ws)).filter(x => x.code !== code && x.from_date <= a.to_date && x.to_date >= a.from_date && x.approval !== 'Rejected').map(x => `${x.owner} in ${x.country_name}`);
   const passportOk = a.readiness.checks.find(c => c.key === 'passport').got === 1;
   const facts = { traveller: a.owner, country: a.country_name, dates: `${a.from_date} to ${a.to_date}`, purpose: a.purpose, sample_cost_inr: a.fees.total, days_in_hand_to_file: a.readiness.slack, latest_filing_date: a.readiness.latest, passport_valid_6_months_after_return: passportOk, passport_expiry: a.travellers[0].expiry, others_away_then: others };
-  return start(me, ws, 'brief', code, async step => {
+  return start(me, ws, 'brief', code, { claude: async step => {
     const text = await writeText(`Brief a manager who must approve or reject a work trip. State what matters: timing, passport, cost, overlaps. At most 60 words, plain text, no recommendation to approve or reject. ${DATA}`, JSON.stringify(facts));
     await step('Weighed timing, passport, cost and overlaps'); return { text };
-  }, async step => {
+  } }, async step => {
     await step('Checked timing, passport, cost and overlaps');
     return { text: `${a.owner} has ${Math.max(0, a.readiness.slack)} days in hand to file by ${a.readiness.latest}. ${passportOk ? 'The passport is valid long enough.' : `The passport expires ${a.travellers[0].expiry}, too soon for this trip, so it must be renewed first.`} Visa cost is about INR ${a.fees.total.toLocaleString('en-IN')}. ${others.length ? `Also away then: ${others.join(', ')}.` : 'Nobody else in view is away on those dates.'}` };
   });
@@ -267,20 +282,16 @@ export function reportFilters(me, ws, question) {
     country: Object.hasOwn(R.COUNTRIES, f.country) ? f.country : '', type: ['Official', 'Personal'].includes(f.type) ? f.type : '', approval: ['Approved', 'Rejected', 'Pending', 'Not required'].includes(f.approval) ? f.approval : '',
     status: R.VISA_STATUSES.includes(f.status) ? f.status : '', from: R.isDate(f.from) ? f.from : '', to: R.isDate(f.to) ? f.to : '', name: String(f.name || '').slice(0, 60),
   });
-  const today = R.iso(S.nowOf(ws));
-  return start(me, ws, 'report', null, async step => {
+  const today = R.iso(S.nowOf(ws)), names = async () => (await q('SELECT name FROM users WHERE ws=?', [ws.id])).map(p => p.name);
+  return start(me, ws, 'report', null, { claude: async step => {
     const f = clean(await readJson(`Turn a question about visa applications into filters. Today is ${today}. Use an empty string for a filter the question does not ask for.`, text, {
       country: `One of ${Object.entries(R.COUNTRIES).map(([k, c]) => `${k}=${c.name}`).join(', ')}`, type: 'Official or Personal', approval: 'Approved, Rejected, Pending or Not required (trip approval)', status: `Visa status, one of: ${R.VISA_STATUSES.join(', ')}`, from: 'Applied on or after, YYYY-MM-DD', to: 'Applied on or before, YYYY-MM-DD', name: 'Applicant name' }));
     await step('Turned your question into filters'); return { filters: f };
-  }, async step => {
-    const t = text.toLowerCase(), has = x => t.includes(x);
-    const f = { country: R.parseTrip(text, today).country, type: has('personal') ? 'Personal' : has('official') ? 'Official' : '' };
-    f.status = R.VISA_STATUSES.find(s => s !== 'Pending' && has(s.toLowerCase())) || (has('mismatch') ? 'Data mismatch' : has('submitted') ? 'Submitted to consulate' : has('delivered') ? 'Passport delivered' : '');
-    if (!f.status) f.approval = has('pending') || has('waiting') ? 'Pending' : has('reject') ? 'Rejected' : has('approved') ? 'Approved' : '';
-    const d = t.match(/last (\d+) days?/); if (d) f.from = R.addDays(today, -Math.min(+d[1], 3650));
-    if (has('this month')) f.from = `${today.slice(0, 7)}-01`;
-    const people = await q('SELECT name FROM users WHERE ws=?', [ws.id]);
-    f.name = people.map(p => p.name).find(n => has(n.toLowerCase()) || new RegExp(`\\b${n.split(' ')[0].toLowerCase()}\\b`).test(t)) || '';
+  }, local: async step => {
+    const f = await readReport(text, today, await names());
+    await step('Turned your question into filters'); return { exact: f.exact, filters: clean(f) };
+  } }, async step => {
+    const f = R.parseReport(text, today, await names());
     await step('Matched keywords to filters'); return { filters: clean(f) };
   });
 }

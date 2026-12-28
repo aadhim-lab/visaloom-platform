@@ -19,7 +19,7 @@ export function createApp() {
     contentSecurityPolicy: { useDefaults: false, directives: { defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'], fontSrc: ['https://fonts.gstatic.com'], imgSrc: ["'self'", 'data:', 'blob:'], connectSrc: ["'self'"], objectSrc: ["'none'"], baseUri: ["'none'"], formAction: ["'self'"], frameAncestors: ["'none'"] } },
   }));
   app.get('/healthz', async (_req, res) => {
-    try { await one('SELECT 1 AS ok'); res.json({ ok: true, ai: config.hasAI() }); } catch { res.status(503).json({ ok: false }); }
+    try { await one('SELECT 1 AS ok'); res.json({ ok: true, ai: config.ai() || 'rules' }); } catch { res.status(503).json({ ok: false }); }
   });
   // The host lets browsers keep CSS and JS for a week, so each release needs its own addresses.
   const pub = new URL('../public/', import.meta.url);
@@ -103,7 +103,7 @@ export function createApp() {
   });
   api.get('/meta', async (req, res) => {
     const cur = await load(req);
-    res.json({ me: cur?.me || null, ai: config.hasAI(), countries: R.COUNTRIES, visa_types: R.VISA_TYPES, entry_types: R.ENTRY_TYPES, states: R.STATES, statuses: R.VISA_STATUSES, minor_note: R.MINOR_NOTE, help: ROLES.admin });
+    res.json({ me: cur?.me || null, ai: config.hasAI(), ai_kind: config.ai(), ai_name: config.ai() === 'local' ? config.localName : '', countries: R.COUNTRIES, visa_types: R.VISA_TYPES, entry_types: R.ENTRY_TYPES, states: R.STATES, statuses: R.VISA_STATUSES, minor_note: R.MINOR_NOTE, help: ROLES.admin });
   });
 
   api.use(async (req, _res, next) => {

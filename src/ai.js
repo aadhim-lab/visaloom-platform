@@ -7,7 +7,7 @@ let client;
 const api = () => (client ||= new Anthropic({ timeout: 120_000, maxRetries: 1 }));
 
 /** Counts one call against the daily cap. The cap protects a public demo from runaway cost. */
-async function spend() {
+export async function spend() {
   const day = iso(Date.now());
   await q('INSERT INTO ai_usage (day, calls) VALUES (?,1) ON DUPLICATE KEY UPDATE calls=calls+1', [day]);
   if ((await one('SELECT calls FROM ai_usage WHERE day=?', [day])).calls > config.aiDailyLimit) throw new Error('Daily AI limit reached');
