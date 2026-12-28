@@ -138,3 +138,7 @@ test('when the AI is down the built-in rules finish the job', () => live(async (
   const r = await finish(c, c('/apps/VL-1041/letter', {}));
   assert.equal(r.state, 'done'); assert.equal(r.mode, 'rules'); assert.match(r.result.text, /Ananya Rao/);
 }));
+test('switching role in an open demo never runs into the sign-in limit', async () => {
+  const c = client();
+  for (let i = 0; i < 160; i++) await as(c, i % 2 ? 'employee' : 'admin');
+});

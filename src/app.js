@@ -29,7 +29,7 @@ export function createApp() {
     if (req.method !== 'GET' && req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') return res.status(403).json({ error: 'Cross-site request refused.' });
     next();
   });
-  const limit = (max, minutes, message) => rateLimit({ windowMs: minutes * 6e4, limit: max, standardHeaders: true, legacyHeaders: false, message: { error: message } });
+  const limit = (max, minutes, message, skip = () => false) => rateLimit({ skip, windowMs: minutes * 6e4, limit: max, standardHeaders: true, legacyHeaders: false, message: { error: message } });
   api.use(limit(900, 5, 'Too many requests. Wait a few minutes.'));
   api.use(express.json({ limit: '4500kb' }));
   const agentLimit = limit(60, 10, 'The agents need a short break. Try again in a few minutes.');
@@ -50,8 +50,11 @@ export function createApp() {
     res.cookie('vl_sid', t, { httpOnly: true, sameSite: 'strict', secure: config.prod, maxAge: age, path: '/' });
   };
 
+  // Switching role inside an open demo is free. Only new workspaces count, so one office can run a long demo.
+  const enterLimit = limit(150, 60, 'Too many new demos from this network. Try again later.', async req => Boolean(await load(req)));
+
   const ROLES = { employee: 'ananya.rao@example.com', manager: 'vikram.sethi@example.com', coordinator: 'meera.nair@example.com', admin: 'arjun.das@example.com' };
-  api.post('/auth/enter', signLimit, async (req, res) => {
+  api.post('/auth/enter', enterLimit, async (req, res) => {
     const email = Object.hasOwn(ROLES, req.body?.role) && ROLES[req.body.role];
     if (!email) throw new S.HttpError(422, 'Choose a role.');
     const cur = await load(req);

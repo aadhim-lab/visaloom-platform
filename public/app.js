@@ -2,7 +2,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const nice = v => esc(v).replace(/\b\d{4}-\d\d-\d\d\b/g, d => day(d));
 const inr = n => `₹${Number(n).toLocaleString('en-IN')}`;
-const day = s => (s ? new Date(`${s}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
+const day = s => (s ? new Date(`${s}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).replaceAll(' ', '\u00a0') : '');
 const when = ms => new Date(ms).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 const plusDays = (s, n) => new Date(Date.parse(s) + n * 864e5).toISOString().slice(0, 10);
 const ROLE = { employee: 'Employee', manager: 'Reporting manager', coordinator: 'Travel coordinator', admin: 'Visa operations' };
@@ -59,6 +59,20 @@ const canDecide = a => a.approval === 'Pending' && a.approver_role === M.me.role
 const link = a => `<a href="#case-${esc(a.code)}">${esc(a.code)}</a>`;
 const open = a => a.approval !== 'Rejected' && !['Passport delivered', 'Visa rejected'].includes(a.visa_status);
 
+const ICON = {
+  home: 'M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z', apply: 'M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7zM14 3v4h4M12 11v6M9 14h6',
+  history: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', track: 'M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+  inbox: 'M4 5h16v14H4zM4 7l8 6 8-6', approvals: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 12.2l2.4 2.4 4.6-5', decided: 'M4 5h16v4H4zM6 9v10h12V9M10 13h4',
+  reports: 'M5 20V11M12 20V4M19 20v-6', agents: 'M12 4v4M12 16v4M4 12h4M16 12h4M12 9l3 3-3 3-3-3zM6.5 6.5l1.5 1.5M16 16l1.5 1.5M17.5 6.5 16 8M8 16l-1.5 1.5',
+  more: 'M5 12h.01M12 12h.01M19 12h.01', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0', globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18', desk: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16', go: 'M9 6l6 6-6 6', send: 'M5 12h14M13 6l6 6-6 6', filter: 'M4 6h16M7 12h10M10 18h4', out: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9',
+};
+const icon = k => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
+const ring = (n, size = 92) => `<svg class="ring" style="width:${size}px" viewBox="0 0 100 100" role="img" aria-label="File ${n} of 100 ready"><circle cx="50" cy="50" r="43"/><circle class="v" cx="50" cy="50" r="43" pathLength="100" stroke-dasharray="${n} 100"/><text x="50" y="60">${n}</text></svg>`;
+const left = a => { const n = a.readiness.slack; return n < 0 ? `<span class="tag bad">${-n} day${n === -1 ? '' : 's'} late</span>` : `<span class="tag ${n < 7 ? 'warn' : 'ok'}">${n} day${n === 1 ? '' : 's'} to file</span>`; };
+/** Compact application rows for phones. The full table takes over on wider screens. */
+const rows = (l, extra = () => '') => `<ul class="apps">${l.map(a => `<li><a href="#case-${esc(a.code)}"><span class="cc" aria-hidden="true">${esc(a.country)}</span><span class="w"><b>${esc(a.country_name)}</b><small>${esc(a.owner)}, ${day(a.from_date)}</small><small>${esc(a.code)}</small></span>${tag(stage(a))}</a>${extra(a)}</li>`).join('')}</ul>`;
+const both = (l, t, extra) => l.length ? `<div class="wide">${t}</div>${rows(l, extra)}` : t;
+
 function guilloche(seed = 1) {
   let p = '';
   for (let k = 0; k < 9; k++) {
@@ -83,11 +97,11 @@ function sticker(a, href = true) {
 // Sign in
 function gate() {
   const g = U.gate ||= {};
-  return `<div class="gate"><div class="l"><div class="logo"><img src="icon.svg" alt="">Visaloom</div>
+  return `<div class="gate"><div class="l">${guilloche(4)}<div class="logo"><img src="icon.svg" alt="">Visaloom</div>
   <div><h1>Every business visa, from request to passport in hand</h1><p>AI agents read documents, chase what is missing and find appointments. Your people approve every decision that matters.</p></div>
   ${sticker({ code: 'VL-1041', visa_status: 'Ready for submission', approval: 'Approved', country_name: 'Germany', from_date: M.sample_from, to_date: plusDays(M.sample_from, 6), visa_type: 'Business', entry: 'Single', readiness: { score: 100 }, travellers: [{ name: 'Ananya Rao', passport: 'Z0001492' }] }, false)}</div>
   <div class="r"><h2>Open the demo as</h2><p class="s">You get your own private copy with sample people and trips. It is deleted after 7 days.</p>
-  <div class="who">${[['employee', 'Ananya Rao', 'Applies for visas and uploads documents'], ['manager', 'Vikram Sethi', 'Approves trips for the team'], ['coordinator', 'Meera Nair', 'Handles escalations, all official trips and reports'], ['admin', 'Arjun Das', 'Runs cases and supervises the AI agents']].map(([r, n, t]) => `<button data-a="enter" data-v="${r}"><span><b>${ROLE[r]}</b><small>${n}. ${t}.</small></span><i>Open</i></button>`).join('')}</div>
+  <div class="who">${[['employee', 'Ananya Rao', 'Applies for visas and uploads documents'], ['manager', 'Vikram Sethi', 'Approves trips for the team'], ['coordinator', 'Meera Nair', 'Handles escalations, all official trips and reports'], ['admin', 'Arjun Das', 'Runs cases and supervises the AI agents']].map(([r, n, t]) => `<button data-a="enter" data-v="${r}"><span class="ic">${icon({ employee: 'user', manager: 'approvals', coordinator: 'globe', admin: 'desk' }[r])}</span><span class="w"><b>${ROLE[r]}</b><small>${n}. ${t}.</small></span>${icon('go')}</button>`).join('')}</div>
   <h2>Or register as a new employee</h2>
   <form data-f="${g.code ? 'verify' : 'code'}" class="g" style="margin-top:12px">
   ${g.code ? `<label class="f"><span>6-digit code for ${esc(g.email)}</span><input id="g-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label><p class="s" style="align-self:center">Email is not connected in this demo. Your code is <b>${esc(g.code)}</b>.</p><button class="b p">Verify and open</button><button type="button" class="b q" data-a="gate-back">Use another email</button>`
@@ -111,11 +125,14 @@ function render() {
     const waiting = { approvals: S.apps.filter(canDecide).length, agents: S.proposals.filter(p => p.state === 'waiting').length };
     const V = { home: M.me.role === 'admin' ? queue : home, apply, history, track, approvals, decided, reports, agents, inbox };
     const allowed = NAV[M.me.role].some(n => n[0] === r);
-    root.innerHTML = `<div class="shell"><header class="rail"><div class="logo"><img src="icon.svg" alt="">Visaloom</div>
-    <nav aria-label="Main">${NAV[M.me.role].map(([k, t]) => `<a href="#${k}" ${k === tab ? 'aria-current="page"' : ''}>${t}${waiting[k] ? `<span class="n">${waiting[k]}</span>` : ''}</a>`).join('')}</nav>
-    <div class="me"><b>${esc(M.me.name)}</b><span>${ROLE[M.me.role]}</span><label><span>Switch role</span><select id="role" data-c="role">${Object.entries(ROLE).map(([k, t]) => `<option value="${k}" ${k === M.me.role ? 'selected' : ''}>${t}</option>`).join('')}</select></label><button data-a="leave">Sign out</button></div></header>
-    <main id="main"><div class="note"><span>Demo with sample people, fees and appointments. Do not enter real passport details.</span><span>${M.ai ? 'Live AI is on' : 'Live AI is off, agents use built-in rules'}${S.clock_moved ? '. Demo clock moved forward' : ''}</span></div>
+    const nav = NAV[M.me.role], item = ([k, t]) => `<a href="#${k}" ${k === tab ? 'aria-current="page"' : ''}>${icon(k)}<span class="t">${t}</span>${waiting[k] ? `<span class="n">${waiting[k]}</span>` : ''}</a>`, first = nav.slice(0, nav.length > 5 ? 4 : 5), later = nav.slice(first.length);
+    root.innerHTML = `<a class="skip" href="#main" data-a="skip">Skip to content</a><div class="shell"><header class="rail"><div class="logo"><img src="icon.svg" alt=""><span>Visaloom</span></div>
+    <nav class="side" aria-label="Main">${nav.map(item).join('')}</nav>
+    <div class="me"><b>${esc(M.me.name)}</b><span>${ROLE[M.me.role]}</span><label><span>Switch role</span><select id="role" data-c="role">${Object.entries(ROLE).map(([k, t]) => `<option value="${k}" ${k === M.me.role ? 'selected' : ''}>${t}</option>`).join('')}</select></label><button data-a="leave" aria-label="Sign out">${icon('out')}<span>Sign out</span></button></div></header>
+    <nav class="tabs" aria-label="Main">${first.map(item).join('')}${later.length ? `<button data-a="more" ${later.some(x => x[0] === tab) ? 'aria-current="page"' : ''}>${icon('more')}<span class="t">More</span></button>` : ''}</nav>
+    <main id="main" tabindex="-1" class="${U.enter ? 'enter' : ''}"><div class="note"><span>Sample data only. Do not enter real passport details.</span><span class="ai ${M.ai ? 'on' : ''}">${M.ai ? 'Live AI on' : 'Live AI off, using built-in rules'}${S.clock_moved ? '. Demo clock moved forward' : ''}</span></div>
     ${r.startsWith('case-') ? casePage(r.slice(5)) : allowed ? V[r]() : '<h1>Page not found</h1><p><a href="#home">Go home</a></p>'}</main></div>`;
+    U.enter = false;
     const log = $('.log'); if (log) log.scrollTop = log.scrollHeight;
   }
   if (id && document.getElementById(id) && document.activeElement?.id !== id) { const n = document.getElementById(id); n.focus({ preventScroll: true }); if (sel && sel[0] !== null) try { n.setSelectionRange(...sel); } catch { /* not a text field */ } }
@@ -125,11 +142,11 @@ const head = (t, p = '', right = '') => `<div class="head"><div><h1>${t}</h1>${p
 // Home
 function copilotBox() {
   const t = U.trace.copilot, chips = M.me.role === 'employee' ? ['Frankfurt, 12 to 18 March, supplier audit', 'What do I need for Singapore?', 'What is wrong with VL-1041?'] : ['London, 9 to 13 March, client meeting', 'What do I need for Japan?', 'Status of my applications'];
-  return `<section class="chat" aria-label="Trip copilot"><div class="log" aria-live="polite">${U.chat.length ? '' : `<div class="msg">Tell me about a trip, or ask about a case. I can check rules and passport validity, and fill in an application for you to review.</div>`}
-  ${U.chat.map(m => `<div class="msg ${m.role === 'user' ? 'u' : ''}">${nice(m.text)}</div>${m.draft ? '<div><button class="b p" data-a="use-draft">Review the draft</button></div>' : ''}${m.open ? `<div><a class="b" style="display:inline-block;text-decoration:none" href="#case-${esc(m.open)}">Open ${esc(m.open)}</a></div>` : ''}`).join('')}
+  return `<section class="chat" aria-label="Trip copilot"><header>${icon('agents')}<h2>Trip copilot</h2><small>${M.ai ? 'Live AI' : 'Built-in rules'}</small></header><div class="log" aria-live="polite">${U.chat.length ? '' : `<div class="msg">Tell me about a trip, or ask about a case. I can check rules and passport validity, and fill in an application for you to review.</div>`}
+  ${U.chat.map(m => `<div class="msg ${m.role === 'user' ? 'u' : ''}">${nice(m.text)}</div>${m.draft ? '<div><button class="b p" data-a="use-draft">Review the draft</button></div>' : ''}${m.open ? `<div><a class="b" href="#case-${esc(m.open)}">Open ${esc(m.open)}</a></div>` : ''}`).join('')}
   ${t && U.chat.length ? trace(t) + by(t) : ''}</div>
   ${U.chat.length ? '' : `<div class="chips">${chips.map(c => `<button data-a="say" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`}
-  <form class="ask" data-f="chat"><input id="chat" name="q" aria-label="Message the trip copilot" placeholder="Where are you going, and when?" maxlength="600" autocomplete="off"><button class="b p" ${t?.state === 'running' ? 'disabled' : ''}>Send</button></form></section>`;
+  <form class="ask" data-f="chat"><input id="chat" name="q" aria-label="Message the trip copilot" placeholder="Where are you going, and when?" maxlength="600" autocomplete="off"><button class="b p" ${t?.state === 'running' ? 'disabled' : ''}aria-label="Send">${icon('send')}</button></form></section>`;
 }
 function todo() {
   const out = [];
@@ -145,20 +162,23 @@ function todo() {
 function home() {
   const mine = S.apps.filter(a => a.owner_id === M.me.id && open(a)).sort((x, y) => x.from_date.localeCompare(y.from_date));
   const lead = mine[0] || S.apps.filter(canDecide)[0] || S.apps.filter(open)[0], t = todo();
-  return head(`Hello, ${esc(M.me.name.split(' ')[0])}`, '', '<a class="b p" style="text-decoration:none" href="#apply">Apply for a visa</a>') + `<div class="two"><div><h2 class="sh">Trip copilot</h2>${copilotBox()}</div><div>
-  <section><h2>${mine[0] ? 'Your next trip' : lead ? 'Needs attention' : 'Your next trip'}</h2>${lead ? sticker(lead) : '<p class="empty">No trips yet. Tell the copilot where you are going.</p>'}</section>
-  <section><h2>For you to do</h2>${t.length ? `<ul class="chk">${t.map(([a, x]) => `<li><span>${esc(x)}<br><small>${esc(a.country_name)}, ${day(a.from_date)}</small></span>${link(a)}</li>`).join('')}</ul>` : '<p class="empty">Nothing is waiting on you.</p>'}</section></div></div>`;
+  return head(`Hello, ${esc(M.me.name.split(' ')[0])}`, t.length ? `${t.length} thing${t.length > 1 ? 's' : ''} to do` : 'You are up to date', '<a class="b p" href="#apply">Apply for a visa</a>') + `<div class="two eq">${copilotBox()}<section class="trip" aria-label="${mine[0] ? 'Your next trip' : 'Needs attention'}">${lead ? `${sticker(lead)}<div class="now">${ring(lead.readiness.score)}<div><h2>${mine[0] ? 'Your next trip' : 'Needs attention'}</h2><p>File by ${day(lead.readiness.latest)}</p>${open(lead) ? left(lead) : ''}</div></div>` : '<p class="empty">No trips yet. Tell the copilot where you are going.</p>'}</section></div>
+  <section><h2>For you to do</h2>${t.length ? `<ul class="todo">${t.map(([a, x]) => `<li><a href="#${canDecide(a) ? 'approvals' : `case-${esc(a.code)}`}"><span class="cc" aria-hidden="true">${esc(a.country)}</span><span class="w"><b>${esc(x)}</b><small>${esc(a.code)}, ${esc(a.country_name)}, ${day(a.from_date)}</small></span>${icon('go')}</a></li>`).join('')}</ul>` : '<p class="empty">Nothing is waiting on you.</p>'}</section>`;
 }
 function queue() {
   const l = S.apps.filter(a => open(a) && a.approval !== 'Pending').sort((a, b) => a.readiness.slack - b.readiness.slack), p = S.proposals.filter(x => x.state === 'waiting');
   const next = a => a.next.find(n => !n.blocked)?.status;
-  return head('Case queue', 'Cases with the least time left come first.') + `<div class="kp">${[[l.length, 'open cases'], [l.filter(a => a.readiness.findings).length, 'with mismatches'], [S.apps.filter(a => a.approval === 'Pending').length, 'waiting for approval'], [p.length, 'agent suggestions to review']].map(([n, t]) => `<div><b>${n}</b>${t}</div>`).join('')}</div>
+  const wait = S.apps.filter(a => a.approval === 'Pending'), steps = [['Approval', wait.length], ['Documents', l.filter(a => ['Pending', 'Data mismatch'].includes(a.visa_status)).length], ...[['In order', 'Documents in order'], ['Ready', 'Ready for submission'], ['At consulate', 'Submitted to consulate'], ['Collected', 'Collected from consulate'], ['Decided', 'Visa approved']].map(([t, k]) => [t, l.filter(a => a.visa_status === k).length])];
+  const mis = l.filter(a => a.readiness.findings).length, soon = l.filter(a => a.readiness.slack < 14).length;
+  return head('Case queue', 'Cases with the least time left come first.', '<a class="b p" href="#agents">Open AI agents</a>') + `<div class="kp">${[[l.length, 'open cases', ''], [soon, 'under 14 days to file', soon ? 'warn' : ''], [mis, 'with mismatches', mis ? 'bad' : ''], [p.length, 'agent suggestions', p.length ? 'ok' : '']].map(([n, t, c]) => `<div class="${c}"><b>${n}</b>${t}</div>`).join('')}</div>
+  <section><h2>Where cases stand</h2><ol class="pipe">${steps.map(([t, n]) => `<li class="${n ? 'has' : ''}"><b>${n}</b>${t}</li>`).join('')}</ol></section>
   ${p.length ? `<section><h2>Agent suggestions</h2>${p.map(proposal).join('')}</section>` : ''}
-  <section><h2>Open cases</h2>${table(['Case', 'Traveller', 'Country', 'File by', 'Readiness', 'Status', 'Next step'], l.map(a => [link(a), esc(a.owner), esc(a.country_name), `${day(a.readiness.latest)}`, `${a.readiness.score} of 100`, tag(stage(a)), next(a) ? `Ready to move to ${esc(next(a).toLowerCase())}` : esc(a.next[0]?.blocked || '')]))}</section>`;
+  <section><h2>Open cases</h2>${both(l, table(['Case', 'Traveller', 'Country', 'File by', 'Readiness', 'Status', 'Next step'], l.map(a => [link(a), esc(a.owner), esc(a.country_name), `${day(a.readiness.latest)}<br>${left(a)}`, `<span class="nw"><span class="mini"><i style="width:${a.readiness.score}%"></i></span>${a.readiness.score}</span>`, tag(stage(a)), next(a) ? `Ready to move to ${esc(next(a).toLowerCase())}` : esc(a.next[0]?.blocked || '')])))}</section>
+  ${wait.length ? `<section><h2>Waiting for approval</h2>${both(wait, table(['Case', 'Traveller', 'Country', 'Travel date', 'With'], wait.map(a => [link(a), esc(a.owner), esc(a.country_name), day(a.from_date), a.approver_role === 'manager' ? esc(a.manager) : 'Travel coordinator'])))}</section>` : ''}`;
 }
 function table(h, rows, num = []) {
   if (!rows.length) return '<p class="empty">Nothing matches.</p>';
-  return `<table class="stack"><thead><tr>${h.map((x, i) => `<th class="${num.includes(i) ? 'num' : ''}">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((c, i) => `<td data-l="${h[i]}" class="${num.includes(i) ? 'num' : ''}"><span>${c}</span></td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  return `<div class="scroll"><table class="stack"><thead><tr>${h.map((x, i) => `<th class="${num.includes(i) ? 'num' : ''}">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((c, i) => `<td data-l="${h[i]}" class="${num.includes(i) ? 'num' : ''}"><span>${c}</span></td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 function proposal(p) {
   return `<div class="card"><h3>${nice(p.title)}</h3><small><a href="#case-${esc(p.app_code)}">${esc(p.app_code)}</a>, suggested by the case agent ${when(p.at)}</small><p class="pre">${nice(p.detail)}</p>
@@ -212,7 +232,7 @@ function apply() {
   if (U.step === 2) body = !Q ? '<p class="boot">Building the checklist</p>' : `<p style="max-width:62ch;margin-bottom:12px">You will need these for ${esc(M.countries[F.country].name)}. ${pers || me !== 'employee' ? 'You can add them right after you submit.' : 'You can add them once your manager approves the trip.'}</p><ul class="chk">${Q.documents.map(d => `<li><span>${esc(d.name)}</span><small>${d.required ? 'Required' : 'If you have it'}</small></li>`).join('')}</ul>${pers ? '' : consent()}`;
   if (U.step === 3 && Q) body = `${feeTable(Q.fees, Q.words)}<div class="g" style="margin:20px 0">${fld('pay_mode', 'How will you pay?', { options: [['Online', 'Online (simulated, no card needed)'], ['Offline', 'Cheque or NEFT']], re: 1 })}${F.pay_mode === 'Offline' ? fld('pay_ref', 'Cheque or NEFT reference', { len: 60 }) : ''}</div>${consent()}`;
   const last = U.step === st.length - 1;
-  return head('Apply for a visa') + `<ol class="steps">${st.map((t, i) => `<li class="${i < U.step ? 'ok' : i === U.step ? 'on' : ''}" ${i === U.step ? 'aria-current="step"' : ''}>${t}</li>`).join('')}</ol>${err}<form data-f="apply" novalidate>${body}
+  return head('Apply for a visa') + `<ol class="steps">${st.map((t, i) => `<li class="${i < U.step ? 'ok' : i === U.step ? 'on' : ''}" ${i === U.step ? 'aria-current="step"' : ''}>${t}</li>`).join('')}</ol>${err}<form data-f="apply" class="panel" novalidate>${body}
   <div class="row end" style="margin-top:26px">${U.step ? '<button type="button" class="b" data-a="back">Back</button>' : '<button type="button" class="b q" data-a="clear">Clear the form</button>'}<button class="b p">${last ? 'Submit application' : 'Continue'}</button></div></form>`;
 }
 const consent = () => `<label class="ck" style="margin-top:14px"><input type="checkbox" id="f-consent" data-p="consent" ${U.form.consent ? 'checked' : ''}><span>I agree that passport and travel data may be processed to handle this visa application. ${U.errors.consent ? `<em class="err">${esc(U.errors.consent)}</em>` : ''}</span></label>`;
@@ -275,7 +295,8 @@ async function nextStep() {
 
 // Lists
 function filters(key, f, extra = '') {
-  return `<div class="g" style="margin-bottom:18px"><label class="f"><span>Search</span><input id="${key}-s" data-l="${key}.s" value="${esc(f.s)}" placeholder="Name, number or country"></label><label class="f"><span>Applied from</span><input type="date" id="${key}-from" data-l="${key}.from" value="${esc(f.from)}"></label><label class="f"><span>Applied until</span><input type="date" id="${key}-to" data-l="${key}.to" value="${esc(f.to)}"></label>${extra}</div>`;
+  const n = Object.entries(f).filter(([k, v]) => k !== 's' && v).length;
+  return `<div class="find"><label class="f"><span>Search</span><input id="${key}-s" data-l="${key}.s" value="${esc(f.s)}" placeholder="Name, number or country"></label><details data-d="${key}" ${U.open?.[key] ? 'open' : ''}><summary class="b">${icon('filter')}Filters${n ? ` <span class="n">${n}</span>` : ''}</summary><div class="g"><label class="f"><span>Applied from</span><input type="date" id="${key}-from" data-l="${key}.from" value="${esc(f.from)}"></label><label class="f"><span>Applied until</span><input type="date" id="${key}-to" data-l="${key}.to" value="${esc(f.to)}"></label>${extra}</div></details></div>`;
 }
 const applied = a => new Date(a.created_at + 5.5 * 36e5).toISOString().slice(0, 10);
 function filt(l, f) {
@@ -285,15 +306,16 @@ function filt(l, f) {
 }
 function history() {
   const l = filt(S.apps, U.hist), co = M.me.role === 'coordinator';
-  return head(M.me.role === 'employee' ? 'My visas' : 'Visa history', '', `<button class="b" data-a="csv" data-v="hist">Export to Excel</button>`) + filters('hist', U.hist) + table(['Number', 'Applied', 'Traveller', 'Country', 'Type', 'Approval', 'Approver', 'Visa status', ...(co ? ['Delete'] : [])],
-    l.map(a => [link(a), day(applied(a)), esc(a.owner), esc(a.country_name), a.type, tag(a.approval), a.approver_role ? esc(a.decided_by || (a.approver_role === 'manager' ? a.manager : 'Travel coordinator')) : 'None needed', tag(a.visa_status), ...(co ? [a.approval === 'Approved' ? '<small>Approved</small>' : `<button class="b q x" data-a="del" data-v="${a.code}">Delete</button>`] : [])]));
+  return head(M.me.role === 'employee' ? 'My visas' : 'Visa history', '', `<button class="b" data-a="csv" data-v="hist">Export to Excel</button>`) + filters('hist', U.hist) + both(l, table(['Number', 'Applied', 'Traveller', 'Country', 'Type', 'Approval', 'Approver', 'Visa status', ...(co ? ['Delete'] : [])],
+    l.map(a => [link(a), day(applied(a)), esc(a.owner), esc(a.country_name), a.type, tag(a.approval), a.approver_role ? esc(a.decided_by || (a.approver_role === 'manager' ? a.manager : 'Travel coordinator')) : 'None needed', tag(a.visa_status), ...(co ? [a.approval === 'Approved' ? '<small>Approved</small>' : `<button class="b q x" data-a="del" data-v="${a.code}">Delete</button>`] : [])])), a => co && a.approval !== 'Approved' ? `<button class="b q x" data-a="del" data-v="${a.code}">Delete</button>` : '');
 }
 function decided() {
-  return head('Approved and rejected trips') + table(['Number', 'Applied', 'Traveller', 'Country', 'Travellers', 'Decided by', 'Decision'], S.apps.filter(a => ['Approved', 'Rejected'].includes(a.approval)).map(a => [link(a), day(applied(a)), esc(a.owner), esc(a.country_name), a.traveller_count, esc(a.decided_by), tag(a.approval)]));
+  const l = S.apps.filter(a => ['Approved', 'Rejected'].includes(a.approval));
+  return head('Approved and rejected trips') + both(l, table(['Number', 'Applied', 'Traveller', 'Country', 'Travellers', 'Decided by', 'Decision'], l.map(a => [link(a), day(applied(a)), esc(a.owner), esc(a.country_name), a.traveller_count, esc(a.decided_by), tag(a.approval)])));
 }
 function track() {
   const c = (U.track || '').trim().toUpperCase(), code = /^\d+$/.test(c) ? `VL-${c}` : c, a = U.tracked && S.apps.find(x => x.code === code);
-  return head('Track a visa') + `<form data-f="track" class="row" style="max-width:560px;margin-bottom:28px"><label class="f" style="flex:1"><span>Application number</span><input id="track" value="${esc(U.track)}" placeholder="VL-1041"></label><button class="b p" style="align-self:end">Track</button></form>${U.tracked ? a ? journey(a) + sticker(a) : '<p class="empty">No application with that number that you can open.</p>' : ''}`;
+  return head('Track a visa') + `<form data-f="track" class="row" style="max-width:560px;margin-bottom:28px"><label class="f" style="flex:1"><span>Application number</span><input id="track" value="${esc(U.track)}" placeholder="VL-1041"></label><button class="b p" style="align-self:end">Track</button></form>${U.tracked ? a ? `<div class="panel">${journey(a)}</div><div style="max-width:620px">${sticker(a)}</div>` : '<p class="empty">No application with that number that you can open.</p>' : ''}`;
 }
 function approvals() {
   const l = S.apps.filter(canDecide), up = M.me.role === 'manager' && S.apps.filter(a => a.approval === 'Pending' && a.approver_role === 'coordinator');
@@ -304,18 +326,19 @@ function approvals() {
     ${t ? `<div style="margin-top:14px">${trace(t)}${t.result ? `<p class="pre">${nice(t.result.text)}</p>${by(t)}` : ''}</div>` : ''}
     ${e ? `<form data-f="reject" data-v="${a.code}" class="row"><label class="f" style="flex:1 1 260px"><span>Reason for ${esc(a.owner)}</span><input id="why" name="note" maxlength="400" required></label><button class="b x" style="align-self:end">Reject trip</button><button type="button" class="b q" style="align-self:end" data-a="unreject">Cancel</button></form>`
       : `<div class="row"><button class="b p" data-a="approve" data-v="${a.code}">Approve</button><button class="b x" data-a="reject" data-v="${a.code}">Reject</button><button class="b q" data-a="brief" data-v="${a.code}">Brief me</button></div>`}</div>`;
-  }).join('') : '<p class="empty">Nothing is waiting for your approval.</p>') + (up?.length ? `<section style="margin-top:28px"><h2>Moved to the travel coordinator</h2>${table(['Number', 'Traveller', 'Country'], up.map(a => [link(a), esc(a.owner), esc(a.country_name)]))}</section>` : '');
+  }).join('') : '<p class="empty">Nothing is waiting for your approval.</p>') + (up?.length ? `<section style="margin-top:28px"><h2>Moved to the travel coordinator</h2>${both(up, table(['Number', 'Traveller', 'Country'], up.map(a => [link(a), esc(a.owner), esc(a.country_name)])))}</section>` : '');
 }
 function reports() {
   const f = U.mis, l = filt(S.apps, f), uniq = k => [...new Set(S.apps.map(a => a[k]).filter(Boolean))].sort(), t = U.trace.report;
   const sel = (k, n, o) => `<label class="f"><span>${n}</span><select id="mis-${k}" data-l="mis.${k}"><option value="">All</option>${o.map(x => { const [v, s] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(v)}" ${f[k] === v ? 'selected' : ''}>${esc(s)}</option>`; }).join('')}</select></label>`;
-  const count = M.statuses.map(s => [s, l.filter(a => a.visa_status === s).length]).filter(x => x[1]), max = Math.max(1, ...count.map(x => x[1]));
-  return head('Reports', '', '<button class="b" data-a="csv" data-v="mis">Export to Excel</button>') + `<form data-f="report" class="row" style="margin-bottom:10px"><label class="f" style="flex:1 1 280px"><span>Ask in your own words</span><input id="rq" name="q" placeholder="Official trips to Germany with a mismatch" maxlength="300"></label><button class="b p" style="align-self:end">Show</button></form>
+  const bars = (title, c) => { const max = Math.max(1, ...c.map(x => x[1])); return `<section class="panel"><h2>${title}</h2><div class="bars">${c.map(([s, n]) => `<span>${esc(s)}</span><span><i style="width:${n / max * 100}%"></i></span><b>${n}</b>`).join('')}</div></section>`; };
+  const count = M.statuses.map(s => [s, l.filter(a => a.visa_status === s).length]).filter(x => x[1]), lands = [...new Set(l.map(a => a.country_name))].map(c => [c, l.filter(a => a.country_name === c).length]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 8);
+  return head('Reports', '', '<button class="b" data-a="csv" data-v="mis">Export to Excel</button>') + `<form data-f="report" class="row panel askr"><label class="f" style="flex:1 1 280px"><span>Ask in your own words</span><input id="rq" name="q" placeholder="Official trips to Germany with a mismatch" maxlength="300"></label><button class="b p" style="align-self:end">Show</button></form>
   ${t ? `<div style="margin-bottom:18px">${trace(t)}${t.state === 'failed' ? nice(t.result?.text) : by(t)}</div>` : ''}
   ${filters('mis', f, sel('name', 'Applicant', uniq('owner')) + sel('country', 'Country', Object.entries(M.countries).map(([k, c]) => [k, c.name])) + sel('status', 'Visa status', M.statuses) + sel('approval', 'Trip approval', ['Approved', 'Rejected', 'Pending', 'Not required']) + sel('type', 'Purpose', ['Official', 'Personal']) + sel('visa_type', 'Visa type', M.visa_types) + sel('dept', 'Department', uniq('dept')) + sel('bu', 'Business unit', uniq('bu')) + sel('cost_centre', 'Cost centre', uniq('cost_centre')) + sel('manager', 'Reporting manager', uniq('manager')))}
   <div class="row end" style="margin-bottom:18px"><b>${l.length} application${l.length === 1 ? '' : 's'}, ${inr(l.filter(a => a.approval !== 'Rejected').reduce((s, a) => s + a.fees.total, 0))} in fees</b><button class="b q" data-a="mis-clear">Clear filters</button></div>
-  ${count.length ? `<div class="bars" style="margin-bottom:28px">${count.map(([s, n]) => `<span>${s}</span><span><i style="width:${n / max * 100}%"></i></span><b>${n}</b>`).join('')}</div>` : ''}
-  ${table(['Number', 'Applied', 'Invoice', 'Traveller', 'Country', 'Department', 'Cost centre', 'Travel date', 'Amount', 'Approval', 'Status'], l.map(a => [link(a), day(applied(a)), a.checklist_at ? `INV-${a.code.slice(3)}` : 'Not raised', esc(a.owner), esc(a.country_name), esc(a.dept), esc(a.cost_centre), day(a.from_date), inr(a.fees.total), tag(a.approval), tag(a.visa_status)]), [8])}`;
+  ${count.length ? `<div class="two half">${bars('By visa status', count)}${bars('By country', lands)}</div>` : ''}
+  ${both(l, table(['Number', 'Applied', 'Invoice', 'Traveller', 'Country', 'Department', 'Cost centre', 'Travel date', 'Amount', 'Approval', 'Status'], l.map(a => [link(a), day(applied(a)), `<span class="nw">${a.checklist_at ? `INV-${a.code.slice(3)}` : 'Not raised'}</span>`, esc(a.owner), esc(a.country_name), esc(a.dept), esc(a.cost_centre), day(a.from_date), inr(a.fees.total), tag(a.approval), tag(a.visa_status)]), [8]))}`;
 }
 function csv(l) {
   const cell = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return `"${s.replaceAll('"', '""')}"`; };
@@ -332,9 +355,9 @@ function agents() {
   const set = (k, n, d) => `<div class="row end" style="padding:12px 0;border-bottom:1px solid var(--line)"><div style="flex:1 1 220px"><b>${n}</b><br><small>${d}</small></div><select id="set-${k}" data-c="set" data-v="${k}" aria-label="${n}" style="width:auto"><option value="ask" ${s[k] === 'ask' ? 'selected' : ''}>Ask me first</option><option value="auto" ${s[k] === 'auto' ? 'selected' : ''}>Run automatically</option></select></div>`;
   const lock = (n, d) => `<div class="row end" style="padding:12px 0;border-bottom:1px solid var(--line)"><div style="flex:1 1 220px"><b>${n}</b><br><small>${d}</small></div><span class="tag">People only</span></div>`;
   const NAME = { copilot: 'Trip copilot', documents: 'Document checker', case: 'Case agent', letter: 'Letter writer', brief: 'Approval brief', report: 'Report assistant' };
-  return head('AI agents', 'Agents prepare the work. You decide how much they may do alone.', '<button class="b p" data-a="run-all">Run the case agent on open cases</button>') + `<div class="two"><div>${U.trace.all ? `<section class="card">${trace(U.trace.all)}</section>` : ''}<section><h2>Waiting for you</h2>${w.length ? w.map(proposal).join('') : '<p class="empty">No suggestions are waiting. Run the case agent to get some.</p>'}</section>${done.length ? `<section><h2>Recently decided</h2>${done.map(proposal).join('')}</section>` : ''}</div>
-  <div><section><h2>What agents may do</h2>${set('remind', 'Send reminders', 'Asks applicants for missing or wrong documents')}${set('slot', 'Hold appointments', 'Picks a slot that leaves enough processing time')}${lock('Change case status', 'Agents suggest, a person confirms')}${lock('Approve a trip, submit to a consulate, record a decision', 'Agents cannot do these at all')}</section>
-  <section><h2>The agents</h2><ul class="chk">${[['Trip copilot', 'Turns a sentence into a draft application'], ['Document checker', 'Reads documents and compares them with the application'], ['Case agent', 'Plans the next step on a case'], ['Escalation agent', 'Moves unanswered approvals after 24 hours'], ['Letter writer', 'Drafts the covering letter'], ['Approval brief', 'Sums up a trip for the approver'], ['Report assistant', 'Turns questions into report filters']].map(([a, b]) => `<li><b>${a}</b><small style="text-align:right">${b}</small></li>`).join('')}</ul></section>
+  return head('AI agents', 'Agents prepare the work. You decide how much they may do alone.', '<button class="b p" data-a="run-all">Run the case agent on open cases</button>') + `<div class="two"><div>${U.trace.all ? `<section class="card">${trace(U.trace.all)}</section>` : ''}<section><h2>Waiting for you</h2>${w.length ? w.map(proposal).join('') : '<p class="empty">No suggestions are waiting. Run the case agent to get some.</p>'}</section>${done.length ? `<section><h2>Recently decided</h2>${done.map(proposal).join('')}</section>` : ''}
+  <section><h2>Your agents</h2><ul class="crew">${[['agents', 'Trip copilot', 'Turns a sentence into a draft application'], ['apply', 'Document checker', 'Reads documents and compares them with the application'], ['track', 'Case agent', 'Plans the next step on a case'], ['approvals', 'Escalation agent', 'Moves unanswered approvals after 24 hours'], ['inbox', 'Letter writer', 'Drafts the covering letter'], ['history', 'Approval brief', 'Sums up a trip for the approver'], ['reports', 'Report assistant', 'Turns questions into report filters']].map(([k, a, b]) => `<li><span class="ic">${icon(k)}</span><span class="w"><b>${a}</b><small>${b}</small></span></li>`).join('')}</ul></section></div>
+  <div class="boxes"><section><h2>What agents may do</h2>${set('remind', 'Send reminders', 'Asks applicants for missing or wrong documents')}${set('slot', 'Hold appointments', 'Picks a slot that leaves enough processing time')}${lock('Change case status', 'Agents suggest, a person confirms')}${lock('Approve a trip, submit to a consulate, record a decision', 'Agents cannot do these at all')}</section>
   <section><h2>Recent runs</h2>${S.runs.length ? `<ul class="chk">${S.runs.slice(0, 10).map(r => `<li><span>${NAME[r.agent] || esc(r.agent)}${r.app_code ? `, <a href="#case-${esc(r.app_code)}">${esc(r.app_code)}</a>` : ''}<br><small>${when(r.at)}</small></span><small>${r.state === 'done' ? (r.mode === 'ai' ? 'Live AI' : 'Rules') : esc(r.state)}</small></li>`).join('')}</ul>` : '<p class="empty">No runs yet.</p>'}</section>
   <section><h2>Demo controls</h2><div class="row"><button class="b" data-a="clock">Move clock 24 hours</button><button class="b x" data-a="reset">Reset sample data</button></div></section></div></div>`;
 }
@@ -344,7 +367,8 @@ function journey(a) {
   const rej = a.outcome === 'Rejected' || a.visa_status === 'Visa rejected', st = ['Documents in order', 'Ready for submission', 'Submitted to consulate', 'Collected from consulate', rej ? 'Visa rejected' : 'Visa approved', 'Passport delivered'], i = st.indexOf(a.visa_status), ok = ['Approved', 'Not required'].includes(a.approval);
   const L = [['Applied', 'ok'], [a.approval === 'Rejected' ? 'Trip rejected' : a.approval === 'Pending' ? 'Trip approval' : 'Trip approved', a.approval === 'Rejected' ? 'no' : ok ? 'ok' : 'on'], [a.visa_status === 'Data mismatch' ? 'Data mismatch' : 'Documents', a.visa_status === 'Data mismatch' ? 'no' : i >= 0 ? 'ok' : ok ? 'on' : ''],
     ...st.map((s, k) => [s, k === i ? (s === 'Visa rejected' ? 'no' : k === 5 ? 'ok' : 'on') : k < i ? (s === 'Visa rejected' ? 'no' : 'ok') : ''])];
-  return `<ol class="jour" aria-label="Progress">${L.map(([t, c]) => `<li class="${c}" ${c === 'on' ? 'aria-current="step"' : ''}>${t}</li>`).join('')}</ol>`;
+  const c = Math.max(0, L.findLastIndex(x => x[1])), n = L[c + 1];
+  return `<p class="jn"><b>Step ${c + 1} of ${L.length}: ${L[c][0]}</b>${n && L[c][1] !== 'no' ? `<small>Next: ${n[0]}</small>` : ''}</p><ol class="jour" aria-label="Progress">${L.map(([t, c]) => `<li class="${c}" ${c === 'on' ? 'aria-current="step"' : ''}>${t}</li>`).join('')}</ol>`;
 }
 function casePage(code) {
   const a = S.apps.find(x => x.code === code), me = M.me;
@@ -353,17 +377,17 @@ function casePage(code) {
   const props = S.proposals.filter(p => p.app_code === code && p.state === 'waiting');
   const docs = `<section><div class="row end sh"><h2>Documents</h2>${edit && !a.checklist_at ? `<button class="b p" data-a="submit" ${a.readiness.missing.length || a.readiness.findings ? 'disabled' : ''}>Submit checklist</button>` : a.checklist_at ? `<small>Submitted ${when(a.checklist_at)}</small>` : ''}</div>
   ${!openList ? `<p class="empty">${a.approval === 'Rejected' ? 'This trip was rejected, so no documents are needed.' : 'The checklist opens when the trip is approved.'}</p>` : `${edit ? '<p class="s">Tick what you will hand over on paper, or add a file to have it checked now. Files are read and compared, then discarded.</p>' : ''}
-  ${a.documents.map(d => { const w = U.trace[`doc-${code}-${d.key}`]; return `<div class="doc"><div class="row"><div class="t"><label class="${edit ? 'ck' : ''}" style="padding:0;min-height:0">${edit ? `<input type="checkbox" id="d-${d.key}" data-c="tick" data-v="${d.key}" ${d.supplied ? 'checked' : ''}>` : ''}<span>${esc(d.name)}${d.required ? '' : ' <small>optional</small>'}<br><small>${d.supplied ? `${esc(d.source || 'Supplied')}${d.checked_by ? `, read by ${esc(d.checked_by === 'Claude' ? 'live AI' : 'built-in rules')}` : ''}` : 'Not supplied'}</small></span></label></div>
+  ${a.documents.map(d => { const w = U.trace[`doc-${code}-${d.key}`]; return `<div class="doc ${d.findings.length ? 'bad' : ''}"><div class="row"><div class="t"><label class="${edit ? 'ck' : ''}" style="padding:0;min-height:0">${edit ? `<input type="checkbox" id="d-${d.key}" data-c="tick" data-v="${d.key}" ${d.supplied ? 'checked' : ''}>` : ''}<span>${esc(d.name)}${d.required ? '' : ' <small>optional</small>'}<br><small>${d.supplied ? `${esc(d.source || 'Supplied')}${d.checked_by ? `, read by ${esc(d.checked_by === 'Claude' ? 'live AI' : 'built-in rules')}` : ''}` : 'Not supplied'}</small></span></label></div>
     ${d.verified ? tag('Verified').replace('tag ', 'tag ok') : d.findings.length ? '<span class="tag bad">Mismatch</span>' : ''}
     ${edit && w?.state !== 'running' ? `<button class="b" data-a="add" data-v="${d.key}">${d.supplied ? 'Replace' : 'Add file'}</button>` : ''}${admin && early && d.supplied ? `<button class="b" data-a="verify" data-v="${d.key}" data-w="${d.verified ? '' : 1}">${d.verified ? 'Undo' : 'Verify'}</button>` : ''}</div>
     ${d.findings.length ? `<ul class="fi">${d.findings.map(f => `<li>${nice(f.message)}</li>`).join('')}</ul>` : ''}${w?.state === 'running' || w?.state === 'failed' ? `<div style="margin-top:8px">${trace(w)}${w.result ? `<p class="err">${nice(w.result.text)}</p>` : ''}</div>` : ''}</div>`; }).join('')}`}</section>`;
   return `${U.thanks === code ? `<div class="card" style="background:var(--okbg)"><h2>Thank you. Your application number is ${esc(code)}</h2><p>${a.approval === 'Pending' ? `We have asked ${esc(a.approver_role === 'manager' ? a.manager : 'the travel coordinator')} to approve the trip. Your checklist opens after that.` : 'Your checklist is open below.'}</p></div>` : ''}
-  ${head(`${esc(a.owner)} to ${esc(a.country_name)}`, `${esc(a.code)}, ${a.type.toLowerCase()} trip, ${day(a.from_date)} to ${day(a.to_date)}. ${esc(a.purpose)}`, canDecide(a) ? '<a class="b p" style="text-decoration:none" href="#approvals">Go to approval</a>' : admin ? `<button class="b p" data-a="agent" data-v="${code}" ${t?.state === 'running' ? 'disabled' : ''}>Run case agent</button>` : '')}
-  ${journey(a)}
+  ${head(`${esc(a.owner)} to ${esc(a.country_name)}`, `${esc(a.code)}, ${a.type.toLowerCase()} trip, ${day(a.from_date)} to ${day(a.to_date)}. ${esc(a.purpose)}`, canDecide(a) ? '<a class="b p" href="#approvals">Go to approval</a>' : admin ? `<button class="b p" data-a="agent" data-v="${code}" ${t?.state === 'running' ? 'disabled' : ''}>Run case agent</button>` : '')}
+  <div class="panel">${journey(a)}</div>
   ${t ? `<div class="card"><h2 class="sh">Case agent</h2>${trace(t)}${t.result ? `<p class="pre">${nice(t.result.text)}</p>${by(t)}` : ''}</div>` : ''}${props.map(proposal).join('')}
-  <div class="two"><div>${docs}
+  <div class="two side-r"><div>${docs}
   ${mine || admin ? `<section><div class="row end sh"><h2>Covering letter</h2><button class="b" data-a="letter" data-v="${code}">Draft it for me</button></div>${lt ? `${trace(lt)}${lt.result ? `<textarea id="letter" rows="14" data-letter="${code}" aria-label="Covering letter" style="margin-top:10px">${esc(lt.result.text)}</textarea><div class="row" style="margin-top:10px"><button class="b" data-a="copy">Copy letter</button>${edit ? '<button class="b" data-a="use-letter">Mark as my covering letter</button>' : ''}${by(lt)}</div>` : ''}` : '<p class="s">Uses only the facts in this application. Read it before you sign it.</p>'}</section>` : ''}</div>
-  <div><section><h2>File readiness</h2><p class="score">${a.readiness.score}<span style="font-size:20px"> of 100</span></p><div class="meter" style="margin:12px 0 6px"><i style="width:${a.readiness.score}%"></i></div><small>How complete the file is. It does not predict the consulate's decision.</small>
+  <div><section><h2>File readiness</h2><div class="now">${ring(a.readiness.score, 104)}<div><p><b>File by ${day(a.readiness.latest)}</b></p>${open(a) ? left(a) : ''}<small style="display:block;margin-top:6px">How complete the file is. It does not predict the consulate's decision.</small></div></div>
   <ul class="chk" style="margin-top:10px">${a.readiness.checks.map(c => `<li><span>${c.label}</span><span class="tag ${c.got === 1 ? 'ok' : c.got ? 'warn' : 'bad'}">${nice(c.note)}</span></li>`).join('')}</ul></section>
   ${admin && openList && a.next.length ? `<section><h2>Move the case</h2>${a.next.map(n => `<div class="row" style="margin-bottom:8px"><button class="b" data-a="status" data-v="${n.status}" ${n.blocked ? 'disabled' : ''}>${n.status}</button>${n.blocked ? `<small style="flex:1 1 160px">${esc(n.blocked)}</small>` : ''}</div>`).join('')}${a.type === 'Personal' && !a.paid_at ? `<button class="b" data-a="payment">Confirm offline payment ${esc(a.pay_ref)}</button>` : ''}</section>` : ''}
   <section><h2>Appointment</h2>${a.slot ? `<p><b>${day(a.slot.date)}, ${esc(a.slot.time)}</b></p>` : '<p class="s">None held.</p>'}${admin && openList && early ? (U.slots?.code === code ? `<div class="chips" style="padding:10px 0 0">${U.slots.list.map(s => `<button data-a="hold" data-v="${s.id}">${day(s.date)}, ${s.time}${s.in_time ? '' : ' (too late)'}</button>`).join('')}</div>` : `<button class="b" style="margin-top:8px" data-a="slots">Find appointments</button>`) : ''}<small style="display:block;margin-top:6px">Simulated calendar</small></section>
@@ -457,6 +481,10 @@ const A = {
     t.state = 'done'; await refresh();
   },
   reset: async () => { if (await confirmBox('Reset the sample data?', 'Everything you did in this demo is removed.', 'Reset')) act(async () => { await api('/reset', {}); Object.assign(U, { chat: [], form: null, trace: {}, hist: {}, mis: {}, thanks: null }); await boot(); }, 'Sample data is back to the start.'); },
+  more: () => {
+    const nav = NAV[M.me.role], tab = route();
+    dialog(`<h2>${esc(M.me.name)}</h2><nav class="sheet" aria-label="More">${nav.slice(4).map(([k, t]) => `<a href="#${k}" data-x ${k === tab ? 'aria-current="page"' : ''}>${icon(k)}${t}</a>`).join('')}<button data-a="leave" data-x>${icon('out')}Sign out</button></nav>`);
+  },
   events: () => { U.allEvents = cur(); render(); },
   submit: () => act(() => api(`/apps/${cur()}/submit`, {}), 'Checklist submitted. The visa team takes it from here.'),
   add: v => addDoc(cur(), v),
@@ -477,7 +505,8 @@ const A = {
   copy: async () => { try { await navigator.clipboard.writeText($('#letter').value); toast('Letter copied.'); } catch { $('#letter').select(); toast('Press Ctrl+C to copy.'); } },
   'use-letter': () => act(() => api(`/apps/${cur()}/docs/cover/tick`, { on: true }), 'Covering letter added to your checklist.'),
 };
-document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) A[b.dataset.a](b.dataset.v, b.dataset.w); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b?.dataset.a === 'skip') { e.preventDefault(); $('#main').focus(); return; } if (b && !b.disabled) A[b.dataset.a](b.dataset.v, b.dataset.w); });
+document.addEventListener('toggle', e => { const d = e.target.dataset?.d; if (d) (U.open ||= {})[d] = e.target.open; }, true);
 document.addEventListener('input', e => {
   const { p, l, letter } = e.target.dataset;
   if (p) { put(p, e.target.type === 'checkbox' ? e.target.checked : e.target.value); }
@@ -510,7 +539,7 @@ document.addEventListener('submit', async e => {
   if (f === 'code') try { const r = await api('/auth/code', d); U.gate = { email: d.email, code: r.demo_code }; render(); $('#g-code').focus(); } catch (x) { toast(x.message); }
   if (f === 'verify') act(async () => { await api('/auth/verify', { email: U.gate.email, code: d.code }); U.gate = null; await boot(); location.hash = 'home'; });
 });
-addEventListener('hashchange', () => { if (U.thanks && route() !== `case-${U.thanks}`) U.thanks = null; render(); window.scrollTo(0, 0); });
+addEventListener('hashchange', () => { if (U.thanks && route() !== `case-${U.thanks}`) U.thanks = null; U.enter = true; render(); window.scrollTo(0, 0); });
 async function boot() {
   M = await api('/meta');
   M.sample_from = plusDays(new Date().toISOString().slice(0, 10), 40);
