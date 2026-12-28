@@ -142,3 +142,12 @@ test('switching role in an open demo never runs into the sign-in limit', async (
   const c = client();
   for (let i = 0; i < 160; i++) await as(c, i % 2 ? 'employee' : 'admin');
 });
+test('each release gets its own script and style addresses', async () => {
+  const r = await fetch(new URL('/', base)), html = await r.text();
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  for (const f of ['app.css', 'app.js']) {
+    const url = html.match(new RegExp(`"(${f.replace('.', '\\.')}\\?v=[0-9a-f]{10})"`))?.[1];
+    assert.ok(url, `${f} is versioned`);
+    assert.equal((await fetch(new URL(url, new URL('/', base)))).status, 200);
+  }
+});

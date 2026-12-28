@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import express from 'express';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
@@ -19,7 +20,11 @@ export function createApp() {
   app.get('/healthz', async (_req, res) => {
     try { await one('SELECT 1 AS ok'); res.json({ ok: true, ai: config.hasAI() }); } catch { res.status(503).json({ ok: false }); }
   });
-  app.use(express.static(new URL('../public', import.meta.url).pathname, { maxAge: config.prod ? '5m' : 0 }));
+  // The host lets browsers keep CSS and JS for a week, so each release needs its own addresses.
+  const pub = new URL('../public/', import.meta.url);
+  const page = readFileSync(new URL('index.html', pub), 'utf8').replace(/(href|src)="(app\.(?:css|js))"/g, (_m, attr, file) => `${attr}="${file}?v=${sha(readFileSync(new URL(file, pub))).slice(0, 10)}"`);
+  app.get(['/', '/index.html'], (_req, res) => res.set('Cache-Control', 'no-store').type('html').send(page));
+  app.use(express.static(pub.pathname, { index: false, maxAge: config.prod ? '5m' : 0 }));
 
   const api = express.Router();
   app.use('/api', api);
