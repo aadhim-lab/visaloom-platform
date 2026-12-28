@@ -35,6 +35,11 @@ test('trips are read from plain English', () => {
   assert.deepEqual(p('family holiday in Tokyo from 28 April to 4 May'), ['JP', '2027-04-28', '2027-05-04', 'Personal']);
   assert.deepEqual(p('Dubai from Jan 5 to Jan 9'), ['AE', '2027-01-05', '2027-01-09', 'Official']);
   assert.deepEqual(p('5 days in Melbourne starting 3 May'), ['AU', '2027-05-03', '2027-05-07', 'Official']);
+  assert.deepEqual(p('I have to be in Sapporo on Feb 3rd till the 9th for a client'), ['JP', '2027-02-03', '2027-02-09', 'Official']);
+  assert.deepEqual(p('taking my wife to see the Eiffel Tower, second of June, back on the ninth'), ['FR', '2027-06-02', '2027-06-09', 'Personal']);
+  assert.deepEqual(p('Dallas May 28 to 3, plant visit').slice(0, 3), ['US', '2027-05-28', '2027-06-03']);
+  assert.deepEqual(p('Osaka from 4 May to 6 people').slice(1, 3), ['2027-05-04', null]);
+  assert.equal(p('a nice trip to Japan')[0], 'JP'); assert.equal(p('going to Nice')[0], 'FR');
   assert.equal(p('visiting the US')[0], 'US'); assert.equal(p('can you help us')[0], null);
   assert.deepEqual(p('I need help'), [null, null, null, 'Official']);
   assert.equal(R.parseTrip('Paris 30 to 31 February', '2026-12-28').from_date, null);

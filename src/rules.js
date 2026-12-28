@@ -3,16 +3,16 @@ export const DAY = 864e5;
 
 /** Sample rate card in INR. Confirm every figure against the embassy before using it with real applicants. */
 export const COUNTRIES = {
-  DE: { name: 'Germany', schengen: true, days: 15, embassy: 9900, centre: 2100, aliases: ['frankfurt', 'berlin', 'munich', 'hamburg', 'cologne', 'stuttgart', 'dusseldorf', 'düsseldorf', 'hannover', 'leipzig', 'nuremberg', 'german'] },
-  FR: { name: 'France', schengen: true, days: 15, embassy: 9900, centre: 2300, aliases: ['paris', 'lyon', 'nice', 'marseille', 'toulouse', 'bordeaux', 'strasbourg', 'french'] },
-  NL: { name: 'Netherlands', schengen: true, days: 15, embassy: 9900, centre: 2000, aliases: ['amsterdam', 'rotterdam', 'holland', 'the hague', 'eindhoven', 'utrecht', 'dutch'] },
-  GB: { name: 'United Kingdom', days: 15, embassy: 16500, centre: 2200, aliases: ['uk', 'london', 'manchester', 'england', 'britain', 'birmingham', 'leeds', 'glasgow', 'edinburgh', 'scotland', 'british'] },
-  US: { name: 'United States', days: 30, embassy: 17000, centre: 0, aliases: ['usa', 'america', 'new york', 'chicago', 'san francisco', 'los angeles', 'boston', 'houston', 'dallas', 'seattle', 'washington', 'american', 'las vegas'] },
-  AE: { name: 'United Arab Emirates', days: 4, embassy: 7200, centre: 0, aliases: ['uae', 'dubai', 'abu dhabi', 'sharjah', 'emirates'] },
-  SG: { name: 'Singapore', days: 5, embassy: 2400, centre: 800, aliases: ['singapur'] },
-  JP: { name: 'Japan', days: 7, embassy: 1800, centre: 900, aliases: ['tokyo', 'osaka', 'kyoto', 'nagoya', 'yokohama', 'japanese'] },
-  AU: { name: 'Australia', days: 20, embassy: 11800, centre: 1700, aliases: ['sydney', 'melbourne', 'perth', 'brisbane', 'adelaide', 'canberra', 'australian'] },
-  CA: { name: 'Canada', days: 30, embassy: 10600, centre: 2100, aliases: ['toronto', 'vancouver', 'montreal', 'ottawa', 'calgary', 'canadian'] },
+  DE: { name: 'Germany', schengen: true, days: 15, embassy: 9900, centre: 2100, aliases: ['frankfurt', 'berlin', 'munich', 'hamburg', 'cologne', 'stuttgart', 'dusseldorf', 'düsseldorf', 'hannover', 'leipzig', 'nuremberg', 'german', 'dortmund', 'essen', 'bremen', 'dresden', 'bonn', 'mannheim', 'karlsruhe', 'wolfsburg', 'heidelberg', 'aachen', 'augsburg', 'walldorf', 'ingolstadt', 'bavaria'] },
+  FR: { name: 'France', schengen: true, days: 15, embassy: 9900, centre: 2300, aliases: ['paris', 'lyon', '(?<=\\b(?:to|in|at|via) )nice', 'marseille', 'toulouse', 'bordeaux', 'strasbourg', 'french', 'lille', 'nantes', 'grenoble', 'cannes', 'montpellier', 'rennes', 'versailles', 'eiffel tower', 'disneyland paris'] },
+  NL: { name: 'Netherlands', schengen: true, days: 15, embassy: 9900, centre: 2000, aliases: ['amsterdam', 'rotterdam', 'holland', 'the hague', 'eindhoven', 'utrecht', 'dutch', 'delft', 'groningen', 'maastricht', 'tilburg', 'breda', 'schiphol', 'keukenhof'] },
+  GB: { name: 'United Kingdom', days: 15, embassy: 16500, centre: 2200, aliases: ['uk', 'london', 'manchester', 'england', 'britain', 'birmingham', 'leeds', 'glasgow', 'edinburgh', 'scotland', 'british', 'liverpool', 'bristol', 'sheffield', 'cardiff', 'belfast', 'oxford', 'cambridge', 'nottingham', 'coventry', 'aberdeen', 'newcastle', 'wales', 'great britain', 'big ben'] },
+  US: { name: 'United States', days: 30, embassy: 17000, centre: 0, aliases: ['usa', 'america', 'new york', 'chicago', 'san francisco', 'los angeles', 'boston', 'houston', 'dallas', 'seattle', 'washington', 'american', 'las vegas', 'miami', 'atlanta', 'denver', 'austin', 'philadelphia', 'phoenix', 'detroit', 'orlando', 'san diego', 'san jose', 'silicon valley', 'minneapolis', 'charlotte', 'portland', 'nashville', 'new jersey', 'texas', 'california', 'florida', 'hawaii'] },
+  AE: { name: 'United Arab Emirates', days: 4, embassy: 7200, centre: 0, aliases: ['uae', 'dubai', 'abu dhabi', 'sharjah', 'emirates', 'ajman', 'ras al khaimah', 'fujairah', 'al ain', 'burj khalifa', 'jebel ali'] },
+  SG: { name: 'Singapore', days: 5, embassy: 2400, centre: 800, aliases: ['singapur', 'changi', 'sentosa'] },
+  JP: { name: 'Japan', days: 7, embassy: 1800, centre: 900, aliases: ['tokyo', 'osaka', 'kyoto', 'nagoya', 'yokohama', 'japanese', 'sapporo', 'fukuoka', 'hiroshima', 'kobe', 'sendai', 'nara', 'okinawa', 'hokkaido', 'mount fuji', 'mt fuji'] },
+  AU: { name: 'Australia', days: 20, embassy: 11800, centre: 1700, aliases: ['sydney', 'melbourne', 'perth', 'brisbane', 'adelaide', 'canberra', 'australian', 'gold coast', 'hobart', 'darwin', 'cairns', 'tasmania', 'queensland'] },
+  CA: { name: 'Canada', days: 30, embassy: 10600, centre: 2100, aliases: ['toronto', 'vancouver', 'montreal', 'ottawa', 'calgary', 'canadian', 'edmonton', 'winnipeg', 'quebec', 'halifax', 'waterloo', 'mississauga', 'ontario', 'niagara', 'banff', 'alberta'] },
 };
 export const VISA_TYPES = ['Business', 'Tourist', 'Conference', 'Transit'];
 export const ENTRY_TYPES = ['Single', 'Double', 'Multiple'];
@@ -235,9 +235,13 @@ export function specimen(key, app, kind) {
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth'];
+/** "the twenty-first of June" becomes "the 21th of june", so dates in words read like dates in figures. */
+const numerals = s => s.replace(/\b(twenty|thirty)[ -](first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)\b/g, (_, t, o) => `${(t === 'twenty' ? 21 : 31) + ORDINALS.indexOf(o)}th`)
+  .replace(/\bthirtieth\b/g, '30th').replace(new RegExp(`\\b(${ORDINALS.join('|')})\\b`, 'g'), o => `${ORDINALS.indexOf(o) + 1}th`);
 /** Reads a trip out of plain English. Used when live AI is off. */
 export function parseTrip(text, today) {
-  const s = ` ${text.toLowerCase().replace(/[,]/g, ' ')} `;
+  const s = numerals(` ${text.toLowerCase().replace(/[,]/g, ' ')} `);
   let country = null;
   for (const [k, c] of Object.entries(COUNTRIES)) if ([c.name.toLowerCase(), ...c.aliases].some(a => new RegExp(`\\b${a}\\b`).test(s))) { country = k; break; }
   if (!country && /\bUS\b/.test(text)) country = 'US'; // lower-case "us" is a pronoun
@@ -255,7 +259,14 @@ export function parseTrip(text, today) {
     const a = start && mk(+(start[1] || start[4]), MONTHS.indexOf(start[2] || start[3]));
     if (a) dates.splice(0, 9, a, addDays(a, long[1] * (long[2] === 'week' ? 7 : 1) - 1));
     else if (r) dates.splice(0, 9, mk(+r[1], MONTHS.indexOf(r[3])), mk(+r[2], MONTHS.indexOf(r[3])));
-    else for (const m of s.matchAll(new RegExp(`\\b(?:(\\d{1,2})(?:st|nd|rd|th)?\\s+(${mon})[a-z]*|(${mon})[a-z]*\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b)`, 'g'))) dates.push(mk(+(m[1] || m[4]), MONTHS.indexOf(m[2] || m[3])));
+    else for (const m of s.matchAll(new RegExp(`\\b(?:(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${mon})[a-z]*|(${mon})[a-z]*\\s+(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\b)`, 'g'))) dates.push(mk(+(m[1] || m[4]), MONTHS.indexOf(m[2] || m[3])));
+  }
+  // "3 February till the 9th": the end day takes its month from the start.
+  if (dates.length === 1 && dates[0]) {
+    const e = s.match(/\d.*?\b(?:to|till|until|through|thru|return(?:ing)?|back)\s+(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?!of\b|days?\b|weeks?\b|people\b|persons?\b|adults?\b)/) || s.match(/[a-z]\s+\d{1,2}(?:st|nd|rd|th)?\s*[-–]\s*(\d{1,2})\b/);
+    const day = e && +e[1] <= 31 ? String(e[1]).padStart(2, '0') : '', same = `${dates[0].slice(0, 8)}${day}`;
+    const next = `${addMonths(`${dates[0].slice(0, 7)}-01`, 1).slice(0, 8)}${day}`;
+    if (day) dates.push(isDate(same) && same >= dates[0] ? same : isDate(next) ? next : null);
   }
   const [from, to] = dates.filter(Boolean);
   const personal = /\b(holidays?|vacation|family|personal|honeymoon|tourist|tourism|leisure|wife|husband|kids|children|son|daughter|parents)\b/.test(s);

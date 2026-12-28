@@ -179,7 +179,7 @@ test('open model: exact rules answer first, and the model fills what they miss',
   let r = await say(c, 'Frankfurt, 12 to 18 March, supplier audit');
   assert.equal(r.mode, 'rules'); assert.equal(r.result.draft.country, 'DE'); assert.equal(seen.length, 0, 'the model is not needed');
   reply = (b, auth) => { assert.equal(auth, 'Bearer k'); assert.ok(b.grammar); return 'trip|JP|02-03|02-09|work|Business'; };
-  r = await say(c, 'be in Sapporo on Feb 3rd till the 9th for a client');
+  r = await say(c, 'off to the snow festival near Otaru on Feb 3rd and home by the 9th for a client');
   assert.equal(r.mode, 'ai'); assert.equal(r.result.draft.country, 'JP'); assert.match(r.result.draft.from_date, /^20\d\d-02-03$/); assert.match(r.result.draft.to_date, /-02-09$/);
   reply = () => 'trip|XX|05-03|05-08|work|Business';
   assert.match((await say(c, 'visiting Brazil in May 3 to 8')).result.text, /do not cover/);

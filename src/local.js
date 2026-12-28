@@ -89,8 +89,8 @@ const REPORT_G = `root ::= country "|" type "|" approval "|" status\ncountry ::=
 export async function readReport(text, today, names) {
   const f = R.parseReport(text, today, names);
   if (f.approval || f.status) return { ...f, exact: true };
-  const [country, type, approval, status] = (await line(REPORT, text, REPORT_G)).map(x => (x === '-' ? '' : x));
-  return { ...f, country: f.country || country, type: f.type || type, approval: status ? '' : approval, status };
+  const [country, , approval, status] = (await line(REPORT, text, REPORT_G)).map(x => (x === '-' ? '' : x));
+  return { ...f, country: f.country || country, approval: status ? '' : approval, status };
 }
 
 /** Reads the named fields from a picture. A blank means the model could not read it. */
