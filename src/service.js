@@ -250,7 +250,7 @@ export async function nudge(ws) {
     if (Number(last.at) > now - R.DAY || Number(last.told) > now - 3 * R.DAY) continue;
     const a = await getApp({ id: 0, role: 'admin', whole: true }, ws, r.code), fix = a.documents.filter(d => d.findings.length).map(d => R.label(d, a)), miss = a.readiness.missing;
     const left = [...fix.map(x => `Fix: ${x}`), ...miss.map(x => `Add: ${x}`)];
-    await remind(ws, a, `Hello ${a.owner.split(' ')[0]},\n\nYour ${a.country_name} application has not moved for a day, so we checked what is left.\n\n${left.length ? left.map(x => `- ${x}`).join('\n') : '- Everything is there. Open the case and submit the checklist.'}\n\nFile by ${a.readiness.latest}. Open the case and choose "Do the rest for me", or tell the trip copilot "finish ${a.code}".`, 'Follow-up agent', true);
+    await remind(ws, a, `Hello ${a.owner.split(' ')[0]},\n\nYour ${a.country_name} application has not moved for a day, so we checked what is left.\n\n${left.length ? left.map(x => `- ${x}`).join('\n') : '- Everything is there. Open the case and submit the checklist.'}\n\nFile by ${a.readiness.latest}. Open the case and choose "Do the rest for me", or tell the trip copilot "finish ${a.code}".`, 'Follow-up assistant', true);
     await ping(ws, a, left.length ? `${a.code} is waiting for ${left.length} thing${left.length > 1 ? 's' : ''}. Open the case and we help you finish.` : `${a.code} is complete. Submit the checklist to go on.`);
     await changed(ws.id);
   }
@@ -469,10 +469,10 @@ export async function propose(me, ws, a, kind, title, detail, payload) {
   if (same) return 'Already waiting for a person to decide.';
   const auto = kind !== 'status' && j(ws.settings)[kind] === 'auto';
   const r = await q('INSERT INTO proposals (ws, app_code, kind, title, detail, payload, state, decided_by, at) VALUES (?,?,?,?,?,?,?,?,?)', [ws.id, a.code, kind, title.slice(0, 200), detail.slice(0, 900), JSON.stringify(payload), auto ? 'done' : 'waiting', auto ? 'Automatic' : null, nowOf(ws)]);
-  if (!auto) { await event(ws, a.code, 'Case agent', `Suggested: ${title}`, 1); return 'Waiting for a person to approve.'; }
+  if (!auto) { await event(ws, a.code, 'Case assistant', `Suggested: ${title}`, 1); return 'Waiting for a person to approve.'; }
   try {
-    if (kind === 'slot') await holdSlot(me, ws, a.code, payload.id, 'Case agent');
-    else await remind(ws, a, payload.text, 'Case agent', true);
+    if (kind === 'slot') await holdSlot(me, ws, a.code, payload.id, 'Case assistant');
+    else await remind(ws, a, payload.text, 'Case assistant', true);
   } catch (e) { await q('DELETE FROM proposals WHERE id=?', [r.insertId]); throw e; }
   return 'Done. This action is set to run automatically.';
 }

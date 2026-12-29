@@ -236,3 +236,4 @@ textarea.sheet{width:100%;border:0;background:#fff;color:#0a2540;font:inherit;li
 /* One arrow of our own, because Safari paints its own box over a coloured drop-down. */
 select{appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-size:6px 6px,6px 6px;background-position:right 17px top 52%,right 11px top 52%;background-repeat:no-repeat;padding-right:32px}
 .me select{background-color:var(--deep);background-image:linear-gradient(45deg,transparent 50%,#fff 50%),linear-gradient(135deg,#fff 50%,transparent 50%);padding-right:30px}select option{color:var(--ink);background:var(--bg)}
+@media(min-width:821px) and (max-width:1120px){.me select{padding-right:16px;background-size:4px 4px,4px 4px;background-position:right 9px top 52%,right 5px top 52%}}
