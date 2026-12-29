@@ -5,10 +5,13 @@ import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { config } from './config.js';
 import { one, q } from './db.js';
-import { otp, seal, sha, token } from './crypto.js';
+import { seal, sha, token } from './crypto.js';
 import * as R from './rules.js';
 import * as S from './service.js';
 import * as A from './agents.js';
+import * as P from './account.js';
+import { sendWaiting } from './mail.js';
+import { paymentLink, verified } from './pay.js';
 import { createWorkspace } from './seed.js';
 
 export function createApp() {
@@ -47,54 +50,51 @@ export function createApp() {
   const load = async req => {
     const id = sid(req);
     if (!id) return null;
-    const s = await one('SELECT s.user_id, s.ws, u.role, u.name, u.email, u.prev_login FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=? AND s.expires_at>?', [sha(id), Date.now()]);
-    return s && { me: { id: s.user_id, role: s.role, name: s.name, email: s.email, last_login: s.prev_login }, ws: await S.loadWs(s.ws) };
+    const s = await one('SELECT s.user_id, s.ws, s.acct, u.role, u.name, u.email, u.company, u.prev_login FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=? AND s.expires_at>? AND u.active=1', [sha(id), Date.now()]);
+    return s && { me: { id: s.user_id, role: s.role, name: s.name, email: s.email, company: s.company, last_login: s.prev_login }, acct: s.acct, ws: await S.loadWs(s.ws) };
   };
-  const signIn = async (req, res, ws, userId) => {
+  const signIn = async (req, res, ws, userId, acct = null) => {
     const old = sid(req);
     if (old) await q('DELETE FROM sessions WHERE id=?', [sha(old)]);
     const t = token(), age = config.sessionDays * R.DAY;
-    await q('INSERT INTO sessions VALUES (?,?,?,?)', [sha(t), ws, userId, Date.now() + age]);
+    await q('INSERT INTO sessions (id, ws, user_id, expires_at, acct) VALUES (?,?,?,?,?)', [sha(t), ws, userId, Date.now() + age, acct]);
     await q('UPDATE users SET prev_login=last_login, last_login=? WHERE id=?', [Date.now(), userId]);
+    await q('UPDATE workspaces SET seen_at=? WHERE id=?', [Date.now(), ws]);
     res.cookie('vl_sid', t, { httpOnly: true, sameSite: 'strict', secure: config.prod, maxAge: age, path: '/' });
   };
 
   // Switching role inside an open demo is free. Only new workspaces count, so one office can run a long demo.
   const enterLimit = limit(150, 60, 'Too many new demos from this network. Try again later.', async req => Boolean(await load(req)));
 
-  const ROLES = { employee: 'ananya.rao@example.com', manager: 'vikram.sethi@example.com', coordinator: 'meera.nair@example.com', admin: 'arjun.das@example.com' };
+  const ROLES = { employee: 'ananya.rao@example.com', manager: 'vikram.sethi@example.com', coordinator: 'meera.nair@example.com', admin: 'arjun.das@example.com', agent: 'priya.shah@example.com' };
   api.post('/auth/enter', enterLimit, async (req, res) => {
+    const cur = await load(req);
+    // The owner of a company workspace may look at it as anyone in it, because the visa desk there is a sample.
+    if (cur?.ws.kind === 'company') {
+      if (!cur.acct || cur.acct !== cur.ws.owner_id) throw new S.HttpError(403, 'Sign out first to open the sample company.');
+      const u = await one('SELECT id, name FROM users WHERE ws=? AND id=? AND active=1', [cur.ws.id, Number(req.body?.user) || 0]);
+      if (!u) throw new S.HttpError(422, 'Choose a person.');
+      await S.event(cur.ws, null, 'Account owner', `Opened the workspace as ${u.name}`);
+      await signIn(req, res, cur.ws.id, u.id, cur.acct);
+      return res.json({ ok: true });
+    }
     const email = Object.hasOwn(ROLES, req.body?.role) && ROLES[req.body.role];
     if (!email) throw new S.HttpError(422, 'Choose a role.');
-    const cur = await load(req);
-    const ws = cur?.ws.id || await createWorkspace();
-    await signIn(req, res, ws, (await one('SELECT id FROM users WHERE ws=? AND email=?', [ws, email])).id);
-    res.json({ ok: true });
-  });
-  // No mail server is connected in the demo, so the one-time code is shown on screen.
-  api.post('/auth/code', signLimit, async (req, res) => {
-    const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 160);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new S.HttpError(422, 'Enter a work email address.');
-    const name = String(req.body?.name || '').trim().slice(0, 80) || email.split('@')[0].split(/[._+-]+/).filter(Boolean).map(x => x[0].toUpperCase() + x.slice(1)).join(' ').slice(0, 80) || 'New employee';
-    const code = otp();
-    await q('REPLACE INTO otps VALUES (?,?,?,0,?)', [sha(email), name, sha(email + code), Date.now() + 10 * 6e4]);
-    res.json({ demo_code: code });
-  });
-  api.post('/auth/verify', signLimit, async (req, res) => {
-    const email = String(req.body?.email || '').trim().toLowerCase(), h = sha(email);
-    const r = await q('UPDATE otps SET tries=tries+1 WHERE email_hash=? AND tries<5 AND expires_at>?', [h, Date.now()]);
-    const o = r.affectedRows && await one('SELECT * FROM otps WHERE email_hash=?', [h]);
-    if (!o || o.code_hash !== sha(email + String(req.body?.code || '').trim())) throw new S.HttpError(422, 'That code is wrong or has expired.');
-    await q('DELETE FROM otps WHERE email_hash=?', [h]);
-    const cur = await load(req), ws = cur?.ws.id || await createWorkspace();
-    let u = await one('SELECT id FROM users WHERE ws=? AND email=?', [ws, email]);
-    if (!u) {
-      const m = await one("SELECT id FROM users WHERE ws=? AND role='manager' LIMIT 1", [ws]);
-      const i = await q("INSERT INTO users (ws, role, name, email, title, emp_no, dept, bu, cost_centre, manager_id) VALUES (?,'employee',?,?,'Team member','MW2001','Procurement','Industrial','CC-210',?)", [ws, o.name, email, m.id]);
-      u = { id: i.insertId };
-    }
+    if (cur?.acct) throw new S.HttpError(403, 'Sign out first to open the sample company as someone else.');
+    let ws = cur?.ws.id || (await createWorkspace()).ws, u = await one('SELECT id FROM users WHERE ws=? AND email=?', [ws, email]);
+    if (!u) { ws = (await createWorkspace()).ws; u = await one('SELECT id FROM users WHERE ws=? AND email=?', [ws, email]); } // a workspace from an older release
     await signIn(req, res, ws, u.id);
     res.json({ ok: true });
+  });
+  api.post('/auth/register', signLimit, async (req, res) => res.json(await P.register(req.body || {})));
+  api.post('/auth/verify', signLimit, async (req, res) => { const r = await P.verify(req.body || {}); await signIn(req, res, r.ws, r.user, r.user); res.json({ ok: true }); });
+  api.post('/auth/login', signLimit, async (req, res) => { const r = await P.login(req.body || {}); await signIn(req, res, r.ws, r.user, r.user); res.json({ ok: true }); });
+  // Approve or reject from an email, without signing in.
+  api.get('/link/:token', signLimit, async (req, res) => { const { me, a } = await S.openLink(req.params.token); res.json({ approver: me.name, code: a.code, traveller: a.owner, country: a.country, country_name: a.country_name, from_date: a.from_date, to_date: a.to_date, purpose: a.purpose, people: a.traveller_count, total: a.fees.total, approval: a.approval, mine: a.approval === 'Pending' && a.approver_role === me.role && a.owner_id !== me.id, by: a.decided_by }); });
+  api.post('/link/:token', signLimit, async (req, res) => { const { me, ws, a } = await S.openLink(req.params.token); await S.decide(me, ws, a.code, req.body?.ok === true, req.body?.note); res.json({ ok: true }); });
+  api.get('/pay/return', async (req, res) => {
+    if (!config.hasPay() || !verified(req.query)) return res.redirect('/#home');
+    res.redirect(`/#case-${await S.paidOnline(String(req.query.razorpay_payment_link_id), req.query.razorpay_payment_id)}`);
   });
   api.post('/auth/leave', async (req, res) => {
     const t = sid(req);
@@ -103,8 +103,28 @@ export function createApp() {
   });
   api.get('/meta', async (req, res) => {
     const cur = await load(req);
-    res.json({ me: cur?.me || null, ai: config.hasAI(), ai_kind: config.ai(), ai_name: config.ai() === 'local' ? config.localName : '', countries: R.COUNTRIES, visa_types: R.VISA_TYPES, entry_types: R.ENTRY_TYPES, states: R.STATES, statuses: R.VISA_STATUSES, minor_note: R.MINOR_NOTE, help: ROLES.admin });
+    const { name, contact } = config.grievance, switcher = cur?.acct && cur.acct === cur.ws.owner_id ? await q('SELECT id, name, role FROM users WHERE ws=? AND active=1 ORDER BY id', [cur.ws.id]) : null;
+    res.json({ me: cur?.me || null, demo: cur?.ws.kind !== 'company', switcher, signed: Boolean(cur?.acct), mail: config.hasMail(), pay: config.hasPay() && cur?.ws.kind === 'company', helpline: config.helpline, grievance: { name, contact }, bank: config.bank, notice: S.NOTICE_VERSION, checked: R.CHECKED, addons: R.ADDONS, work: R.WORK, history: R.HISTORY, refusals: R.REFUSALS, file_days: config.fileDays, ai: config.hasAI(), ai_kind: config.ai(), ai_name: config.ai() === 'local' ? config.localName : '', countries: Object.fromEntries(Object.entries(R.COUNTRIES).map(([k, c]) => [k, { name: c.name, days: c.days, src: c.src, asks: R.asksHistory(k) }])), visa_types: R.VISA_TYPES, entry_types: R.ENTRY_TYPES, states: R.STATES, statuses: R.VISA_STATUSES, minor_note: R.MINOR_NOTE, help: ROLES.admin });
   });
+
+  const quote = b => {
+    if (!Object.hasOwn(R.COUNTRIES, b.country)) throw new S.HttpError(422, 'Choose a country.');
+    const kinds = Array.isArray(b.travellers) && b.travellers.length ? b.travellers.slice(0, 12).map(t => ({ kind: ['Child', 'Infant'].includes(t?.kind) ? t.kind : 'Adult', name: String(t?.name || '').slice(0, 80), work: String(t?.work || ''), marital: String(t?.marital || ''), dob: R.isDate(t?.dob) ? t.dob : '' })) : [{ kind: 'Adult' }];
+    const a = { country: b.country, type: b.type === 'Personal' ? 'Personal' : 'Official', travellers: kinds, traveller_count: kinds.length, from_date: R.isDate(b.from_date) ? b.from_date : '', to_date: R.isDate(b.to_date) ? b.to_date : '', answers: { history: String(b.answers?.history || '') }, addons: b.addons || {} };
+    const f = R.fees(a);
+    return { fees: f, words: R.inWords(f.total), documents: R.documentsFor(a), notices: R.notices(a) };
+  };
+  // For other systems, such as a travel agent's own site.
+  const v1 = express.Router();
+  api.use('/v1', v1);
+  v1.use(limit(300, 10, 'Too many requests. Slow down.'), async (req, _res, next) => { Object.assign(req, await P.byKey(req.headers.authorization)); next(); });
+  const brief = a => ({ code: a.code, traveller: a.owner, country: a.country, from_date: a.from_date, to_date: a.to_date, approval: a.approval, status: a.cancelled_at ? 'Cancelled' : a.visa_status, file_by: a.readiness.latest, readiness: a.readiness.score, missing: a.readiness.missing, total_inr: a.fees.total });
+  v1.get('/countries', (_req, res) => res.json(Object.entries(R.COUNTRIES).map(([code, c]) => ({ code, name: c.name, processing_days: c.days, rules_from: c.src[0], official_source: c.src[1], checked_on: R.CHECKED }))));
+  v1.post('/requirements', (req, res) => { const x = quote(req.body || {}); res.json({ documents: x.documents.map(({ key, name, note, by, required, person }) => ({ key, name, note, prepared_by: by, required, traveller: person })), notices: x.notices.map(n => n[1]), fees: x.fees }); });
+  v1.get('/applications', async (req, res) => res.json((await S.listApps(req.me, req.ws)).filter(a => a.handles).map(brief)));
+  v1.post('/applications', async (req, res) => res.status(201).json(brief(await S.createApp(req.me, req.ws, req.body || {}))));
+  v1.get('/applications/:code', async (req, res) => { const a = await S.getApp(req.me, req.ws, req.params.code); if (!a.handles) throw new S.HttpError(404, 'No such application.'); res.json(brief(a)); });
+  v1.use((_req, _res) => { throw new S.HttpError(404, 'Not found.'); });
 
   api.use(async (req, _res, next) => {
     const cur = await load(req);
@@ -115,12 +135,7 @@ export function createApp() {
   const on = (method, path, fn, ...mw) => api[method](path, ...mw, async (req, res) => res.json((await fn(req.me, req.ws, req.params, req.body || {}, req)) ?? { ok: true }));
   on('get', '/state', (me, ws) => S.state(me, ws));
   on('get', '/profile', (me, ws, _p, _b, req) => S.profile(me, ws, req.query.user));
-  on('get', '/quote', (_me, _ws, _p, _b, req) => {
-    if (!Object.hasOwn(R.COUNTRIES, req.query.country)) throw new S.HttpError(422, 'Choose a country.');
-    const a = { country: req.query.country, type: req.query.type === 'Personal' ? 'Personal' : 'Official', traveller_count: Math.min(12, Math.max(1, Number(req.query.n) || 1)) };
-    const f = R.fees(a);
-    return { fees: f, words: R.inWords(f.total), documents: R.documentsFor(a), minor_note: R.MINOR_NOTE };
-  });
+  on('post', '/quote', (_me, _ws, _p, b) => quote(b));
   on('post', '/apps', async (me, ws, _p, b) => ({ code: (await S.createApp(me, ws, b)).code }));
   on('post', '/apps/:code/decide', (me, ws, p, b) => S.decide(me, ws, p.code, b.ok === true, b.note));
   on('post', '/apps/:code/docs/:key/tick', (me, ws, p, b) => S.tickDoc(me, ws, p.code, p.key, b.on === true));
@@ -129,16 +144,46 @@ export function createApp() {
   on('get', '/apps/:code/docs/:key/specimen', async (me, ws, p, _b, req) => {
     const { a, d } = await S.assertDoc(me, ws, p.code, p.key);
     if (!d.readable) throw new S.HttpError(422, 'No sample for this document.');
-    return { title: d.name, fields: R.specimen(p.key, a, req.query.kind === 'error' ? 'error' : 'clean') };
+    return { title: R.label(d, a), fields: R.specimen(p.key, a, req.query.kind === 'error' ? 'error' : 'clean') };
   });
+  api.get('/apps/:code/docs/:key/file', async (req, res) => {
+    const f = await S.openFile(req.me, req.ws, req.params.code, req.params.key);
+    // The file came from a person, so the browser must show it and never run it.
+    res.set({ 'Content-Type': f.media, 'Content-Disposition': `inline; filename="${req.params.code}-${req.params.key}.${{ 'application/pdf': 'pdf', 'image/png': 'png', 'image/webp': 'webp' }[f.media] || 'jpg'}"`, 'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox", 'X-Content-Type-Options': 'nosniff' }).send(f.data);
+  });
+  on('post', '/apps/:code/pickup', (me, ws, p, b) => S.bookPickup(me, ws, p.code, b));
+  on('post', '/apps/:code/courier', (me, ws, p, b) => S.moveCourier(me, ws, p.code, b.leg === 'delivery' ? 'delivery' : 'pickup'));
+  on('post', '/apps/:code/cancel', (me, ws, p, b) => S.cancelApp(me, ws, p.code, b.reason));
+  on('post', '/apps/:code/refund', (me, ws, p, b) => S.decideRefund(me, ws, p.code, b.ok === true, b.ref));
+  on('post', '/apps/:code/pay', async (me, ws, p) => {
+    const a = await S.getApp(me, ws, p.code);
+    if (!a.handles || a.type !== 'Personal' || a.paid_at || a.cancelled_at || !(config.hasPay() && ws.kind === 'company')) throw new S.HttpError(422, 'There is no online payment waiting on this trip.');
+    let l;
+    try { l = await paymentLink({ code: a.code, amount: a.fees.total, name: a.owner, email: a.contact.email || a.owner_email, reference: `${a.code}-${Date.now().toString(36)}` }); } catch (e) { console.error(e.message); throw new S.HttpError(503, 'Online payment is not answering. Try again in a few minutes.'); }
+    await q('UPDATE applications SET pay_link=? WHERE id=?', [l.id, a.id]);
+    return { url: l.url };
+  }, agentLimit);
+  on('get', '/people', (me, ws) => P.directory(me, ws));
+  on('post', '/people', (me, ws, _p, b) => P.savePerson(me, ws, b));
+  on('post', '/people/:id/invite', (me, ws, p) => P.invite(me, ws, p.id));
+  on('post', '/people/:id/active', (me, ws, p, b) => P.setActive(me, ws, p.id, b.on === true));
+  on('post', '/companies', (me, ws, _p, b) => P.saveCompany(me, ws, b));
+  on('post', '/companies/:id/code', (me, ws, p) => P.newJoinCode(me, ws, p.id));
+  on('post', '/prefs', (me, _ws, _p, b) => P.savePrefs(me, b));
+  on('get', '/my-data', (me, ws) => P.myData(me, ws));
+  on('post', '/requests', (me, ws, _p, b) => P.ask(me, ws, b));
+  on('post', '/requests/:id', (me, ws, p, b) => P.answer(me, ws, p.id, b));
+  on('get', '/keys', (me, ws) => P.keys(me, ws));
+  on('post', '/keys', (me, ws, _p, b) => P.newKey(me, ws, b));
+  on('post', '/keys/:id/remove', (me, ws, p) => P.dropKey(me, ws, p.id));
   on('post', '/apps/:code/submit', (me, ws, p) => S.submitChecklist(me, ws, p.code));
   on('post', '/apps/:code/payment', (me, ws, p) => S.confirmPayment(me, ws, p.code));
-  on('post', '/apps/:code/status', (me, ws, p, b) => S.setStatus(me, ws, p.code, String(b.status)));
+  on('post', '/apps/:code/status', (me, ws, p, b) => S.setStatus(me, ws, p.code, String(b.status), false, String(b.refusal || '')));
   on('get', '/apps/:code/slots', async (me, ws, p) => R.slots(await S.getApp(me, ws, p.code), R.iso(S.nowOf(ws))));
   on('post', '/apps/:code/slot', (me, ws, p, b) => S.holdSlot(me, ws, p.code, String(b.id)));
   on('post', '/apps/:code/delete', (me, ws, p) => S.deleteApp(me, ws, p.code));
   on('post', '/apps/:code/agent', (me, ws, p) => A.caseAgent(me, ws, p.code), agentLimit);
-  on('post', '/apps/:code/letter', (me, ws, p) => A.letter(me, ws, p.code), agentLimit);
+  on('post', '/apps/:code/letter', (me, ws, p, b) => A.letter(me, ws, p.code, b), agentLimit);
   on('post', '/apps/:code/brief', (me, ws, p) => A.brief(me, ws, p.code), agentLimit);
   on('post', '/copilot', (me, ws, _p, b) => A.copilot(me, ws, b.messages), agentLimit);
   on('post', '/report', (me, ws, _p, b) => A.reportFilters(me, ws, b.question), agentLimit);
@@ -146,11 +191,13 @@ export function createApp() {
   on('post', '/proposals/:id', (me, ws, p, b) => S.decideProposal(me, ws, p.id, b.accept === true));
   on('post', '/settings', (me, ws, _p, b) => S.saveSettings(me, ws, b));
   on('post', '/clock', async (_me, ws) => {
+    if (ws.kind !== 'demo') throw new S.HttpError(403, 'The clock moves only in the sample company.');
     await q('UPDATE workspaces SET clock_offset=clock_offset+? WHERE id=? AND clock_offset<?', [R.DAY, ws.id, 60 * R.DAY]);
     await S.escalate(await S.loadWs(ws.id));
   });
   api.post('/reset', signLimit, async (req, res) => {
-    const old = req.ws.id, email = Object.values(ROLES).includes(req.me.email) ? req.me.email : ROLES.employee, ws = await createWorkspace();
+    if (req.ws.kind !== 'demo' || req.acct) throw new S.HttpError(403, 'Only the sample company can be reset.');
+    const old = req.ws.id, email = Object.values(ROLES).includes(req.me.email) ? req.me.email : ROLES.employee, { ws } = await createWorkspace();
     await signIn(req, res, ws, (await one('SELECT id FROM users WHERE ws=? AND email=?', [ws, email])).id);
     await q('DELETE FROM workspaces WHERE id=?', [old]);
     res.json({ ok: true });
@@ -175,9 +222,15 @@ export function startJobs() {
   });
   const clean = guard(async () => {
     await q('DELETE FROM sessions WHERE expires_at<?', [Date.now()]);
-    await q('DELETE FROM otps WHERE expires_at<?', [Date.now()]);
-    await q('DELETE FROM workspaces WHERE created_at<?', [Date.now() - config.sessionDays * R.DAY]);
+    await q('DELETE FROM signups WHERE expires_at<?', [Date.now()]);
+    await q("DELETE FROM workspaces WHERE kind='demo' AND created_at<?", [Date.now() - config.sessionDays * R.DAY]);
+    await q("DELETE FROM workspaces WHERE kind='company' AND seen_at<?", [Date.now() - config.companyDays * R.DAY]);
+    // Files go once a case has been closed for a while. What was read from them goes too.
+    const old = "SELECT id FROM applications WHERE closed_at IS NOT NULL AND closed_at<?", t = Date.now() - config.fileDays * R.DAY;
+    await q(`UPDATE documents SET file_id=NULL, fields_enc=NULL WHERE app_id IN (${old})`, [t]);
+    await q(`DELETE FROM files WHERE app_id IN (${old})`, [t]);
   });
   sweep(); clean();
-  return [setInterval(sweep, 6e4), setInterval(clean, 36e5)];
+  const post = guard(sendWaiting);
+  return [setInterval(sweep, 6e4), setInterval(clean, 36e5), setInterval(post, 3e4)];
 }

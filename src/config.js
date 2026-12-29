@@ -21,6 +21,22 @@ export const config = {
   hasAI: () => config.ai() !== '',
   aiDailyLimit: Number(env.AI_DAILY_LIMIT) || 300,
   sessionDays: 7,
+  /** A company workspace is kept until nobody has signed in for this long. */
+  companyDays: 180,
+  /** Files are removed this many days after a case closes. */
+  fileDays: 30,
+  maxFiles: 40e6,
+  siteUrl: (env.SITE_URL || 'https://visaloom.intelliaadhi.io').replace(/\/+$/, ''),
+  /** Real email starts when both are set. Until then emails are only shown on screen. */
+  mail: { url: env.SMTP_URL || '', from: env.MAIL_FROM || '' },
+  /** Real online payment starts when both are set. Until then it is simulated. */
+  razorpay: { id: env.RAZORPAY_KEY_ID || '', secret: env.RAZORPAY_KEY_SECRET || '', url: env.RAZORPAY_URL || 'https://api.razorpay.com' },
+  hasMail: () => Boolean(config.mail.url && config.mail.from),
+  hasPay: () => Boolean(config.razorpay.id && config.razorpay.secret),
+  /** Shown to users. Empty means a clearly marked gap. */
+  helpline: env.HELPLINE || '',
+  grievance: { name: env.GRIEVANCE_NAME || '', contact: env.GRIEVANCE_CONTACT || '' },
+  bank: env.BANK_DETAILS || '',
 };
 if (!/^[0-9a-f]{64}$/i.test(config.appKey)) {
   if (config.prod) throw new Error('APP_KEY must be 64 hex characters. Create one with: openssl rand -hex 32');

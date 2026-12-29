@@ -5,7 +5,7 @@ const inr = n => `₹${Number(n).toLocaleString('en-IN')}`;
 const day = s => (s ? new Date(`${s}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).replaceAll(' ', '\u00a0') : '');
 const when = ms => new Date(ms).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 const plusDays = (s, n) => new Date(Date.parse(s) + n * 864e5).toISOString().slice(0, 10);
-const ROLE = { employee: 'Employee', manager: 'Reporting manager', coordinator: 'Travel coordinator', admin: 'Visa operations' };
+const ROLE = { employee: 'Employee', manager: 'Reporting manager', coordinator: 'Travel coordinator', admin: 'Visa operations', agent: 'Travel agent' };
 
 /** Destination artwork, one picture per country. The release version keeps browsers from showing an old one. */
 const art = (k, c = '') => `<img class="art ${c}" src="art/${esc(k)}.svg${new URL(import.meta.url).search}" alt="">`;
@@ -61,19 +61,20 @@ const by = t => t?.state === 'done' ? `<small>${t.mode === 'ai' ? 'Answered by l
 
 const tagOf = s => ({ 'Data mismatch': 'bad', 'Visa rejected': 'bad', Rejected: 'bad', 'Visa approved': 'ok', Approved: 'ok', 'Passport delivered': 'ok', Pending: 'warn' })[s] || '';
 const tag = s => `<span class="tag ${tagOf(s)}">${esc(s)}</span>`;
-const stage = a => a.approval === 'Pending' ? 'Waiting for approval' : a.approval === 'Rejected' ? 'Trip rejected' : a.visa_status === 'Pending' ? (a.checklist_at ? 'Visa team checking' : 'Collecting documents') : a.visa_status;
+const stage = a => a.cancelled_at ? 'Cancelled' : a.approval === 'Pending' ? 'Waiting for approval' : a.approval === 'Rejected' ? 'Trip rejected' : a.visa_status === 'Pending' ? (a.checklist_at ? 'Visa team checking' : 'Collecting documents') : a.visa_status;
 const checklist = a => !['Approved', 'Not required'].includes(a.approval) ? 'Not open yet' : a.checklist_at ? 'Submitted' : 'Open';
 const checkCell = a => checklist(a) === 'Open' ? `<a href="#case-${esc(a.code)}">Open</a>` : `<small>${checklist(a)}</small>`;
 const masked = p => p ? `${'•'.repeat(4)}${esc(p.slice(-4))}` : '';
-const canDecide = a => a.approval === 'Pending' && a.approver_role === M.me.role && a.owner_id !== M.me.id;
+const canDecide = a => !a.cancelled_at && a.approval === 'Pending' && a.approver_role === M.me.role && a.owner_id !== M.me.id;
 const link = a => `<a href="#case-${esc(a.code)}">${esc(a.code)}</a>`;
-const open = a => a.approval !== 'Rejected' && !['Passport delivered', 'Visa rejected'].includes(a.visa_status);
+const open = a => !a.cancelled_at && a.approval !== 'Rejected' && !['Passport delivered', 'Visa rejected'].includes(a.visa_status);
 
 const ICON = {
   home: 'M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z', apply: 'M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7zM14 3v4h4M12 11v6M9 14h6',
   history: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', track: 'M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
   inbox: 'M4 5h16v14H4zM4 7l8 6 8-6', approvals: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 12.2l2.4 2.4 4.6-5', decided: 'M4 5h16v4H4zM6 9v10h12V9M10 13h4',
   reports: 'M5 20V11M12 20V4M19 20v-6', agents: 'M12 4v4M12 16v4M4 12h4M16 12h4M12 9l3 3-3 3-3-3zM6.5 6.5l1.5 1.5M16 16l1.5 1.5M17.5 6.5 16 8M8 16l-1.5 1.5',
+  people: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8', privacy: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2.2 2.2L15.5 10', keys: 'M8 15.5a4.5 4.5 0 1 1 4.2-6.1L21 9.5v4h-3V16h-3v-2.5h-2.8A4.5 4.5 0 0 1 8 15.5zM8 11h.01',
   play: 'M8 5.5v13l10.5-6.5z', more: 'M5 12h.01M12 12h.01M19 12h.01', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0', globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18', desk: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16', go: 'M9 6l6 6-6 6', send: 'M5 12h14M13 6l6 6-6 6', filter: 'M4 6h16M7 12h10M10 18h4', help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.6 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2 1-1.2 1.8M12 16.6h.01', print: 'M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z', out: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9',
 };
 const icon = k => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
@@ -97,42 +98,59 @@ function sticker(a, href = true) {
 }
 
 // Sign in
+const inp = (id, name, label, o = {}) => { const e = U.gate?.errors?.[name]; return `<label class="f" ${o.wide ? 'style="grid-column:1/-1"' : ''}><span>${label}</span><input id="${id}" name="${name}" type="${o.type || 'text'}" value="${esc(o.type === 'password' ? '' : U.gate?.v?.[name])}" autocomplete="${o.ac || 'off'}" maxlength="${o.max || 160}" ${o.type === 'password' && o.ac === 'new-password' ? 'minlength="10"' : ''} required ${e ? `aria-invalid="true" aria-describedby="${id}-e"` : ''}>${e ? `<em id="${id}-e">${esc(e)}</em>` : ''}</label>`; };
 function gate() {
-  const g = U.gate ||= {};
+  const g = U.gate ||= {}, tab = g.tab || 'demo', T = [['demo', 'Try the demo'], ['login', 'Sign in'], ['join', 'Join your company'], ['company', 'Register a company']];
+  const agree = `<label class="ck" style="grid-column:1/-1"><input type="checkbox" id="g-agree" name="agree" required><span>I have read the <button type="button" class="ln" data-a="privacy">privacy notice</button> and agree to it. ${g.errors?.agree ? `<em class="err">${esc(g.errors.agree)}</em>` : ''}</span></label>`;
+  const form = (f, body, go) => `<form data-f="${f}" class="g" style="margin-top:16px">${body}<div class="row" style="grid-column:1/-1"><button class="b p">${go}</button></div></form>`;
+  const body = g.code !== undefined ? `<h2>Enter your code</h2>${form('verify', `<label class="f"><span>6-digit code for ${esc(g.email)}</span><input id="g-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label><p class="s" style="align-self:center">${g.code ? `Email is not connected yet, so your code is shown here: <b>${esc(g.code)}</b>` : 'We have sent it to your mailbox.'}</p>`, 'Verify and open')}<button type="button" class="b q" data-a="gate-back">Start again</button>`
+    : tab === 'login' ? `<h2>Sign in</h2>${form('login', inp('g-email', 'email', 'Work email', { type: 'email', ac: 'email' }) + inp('g-pass', 'password', 'Password', { type: 'password', ac: 'current-password' }), 'Sign in')}<p class="s" style="margin-top:14px">Forgot it? Your travel coordinator can give you a new invitation code. Use it under Join your company.</p>`
+    : tab === 'join' ? `<h2>Join your company</h2><p class="s">Only people whose company uses Visaloom can register. Your travel coordinator has the code.</p>${form('join', inp('g-code2', 'code', 'Company or invitation code', { max: 12 }) + inp('g-name', 'name', 'Your name', { ac: 'name', max: 80 }) + inp('g-email', 'email', 'Work email', { type: 'email', ac: 'email' }) + inp('g-pass', 'password', 'Choose a password, 10 characters or more', { type: 'password', ac: 'new-password' }) + agree, 'Continue')}`
+    : tab === 'company' ? `<h2>Register a company</h2><p class="s">You become its travel coordinator. The account stays, on any device.</p>${form('company', inp('g-co', 'company', 'Company name', { ac: 'organization', max: 80 }) + inp('g-name', 'name', 'Your name', { ac: 'name', max: 80 }) + inp('g-email', 'email', 'Work email', { type: 'email', ac: 'email' }) + inp('g-pass', 'password', 'Choose a password, 10 characters or more', { type: 'password', ac: 'new-password' }) + agree, 'Continue')}`
+    : `<h2>Open the demo as</h2><p class="s">You get your own private copy with sample people and trips. It is deleted after 7 days.</p>
+  <div class="who">${[['employee', 'Ananya Rao', 'Applies for visas and uploads documents'], ['manager', 'Vikram Sethi', 'Approves trips for the team'], ['coordinator', 'Meera Nair', 'Manages people, group trips, escalations and reports'], ['admin', 'Arjun Das', 'Runs cases and supervises the AI agents'], ['agent', 'Priya Shah', 'Applies for the clients of a travel agency']].map(([r, n, t]) => `<button data-a="enter" data-v="${r}"><span class="ic c${r[0]}">${icon({ employee: 'user', manager: 'approvals', coordinator: 'globe', admin: 'desk', agent: 'people' }[r])}</span><span class="w"><b>${ROLE[r]}</b><small>${n}. ${t}.</small></span>${icon('go')}</button>`).join('')}</div>
+  <button class="b" data-a="tour">${icon('play')}Watch the one-minute tour</button>`;
   return `<div class="gate"><div class="l">${art('gate')}<div class="logo"><img src="icon.svg${new URL(import.meta.url).search}" alt="">Visaloom</div>
   <div class="say"><h1>Every business visa, from request to passport in hand</h1><p>AI agents read documents, chase what is missing and find appointments. Your people approve every decision that matters.</p></div></div>
-  <div class="r"><h2>Open the demo as</h2><p class="s">You get your own private copy with sample people and trips. It is deleted after 7 days.</p>
-  <button class="b" data-a="tour" style="margin-top:14px">${icon('play')}Watch the one-minute tour</button>
-  <div class="who">${[['employee', 'Ananya Rao', 'Applies for visas and uploads documents'], ['manager', 'Vikram Sethi', 'Approves trips for the team'], ['coordinator', 'Meera Nair', 'Handles escalations, all official trips and reports'], ['admin', 'Arjun Das', 'Runs cases and supervises the AI agents']].map(([r, n, t]) => `<button data-a="enter" data-v="${r}"><span class="ic c${r[0]}">${icon({ employee: 'user', manager: 'approvals', coordinator: 'globe', admin: 'desk' }[r])}</span><span class="w"><b>${ROLE[r]}</b><small>${n}. ${t}.</small></span>${icon('go')}</button>`).join('')}</div>
-  <h2>Or register as a new employee</h2>
-  <form data-f="${g.code ? 'verify' : 'code'}" class="g" style="margin-top:12px">
-  ${g.code ? `<label class="f"><span>6-digit code for ${esc(g.email)}</span><input id="g-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label><p class="s" style="align-self:center">Email is not connected in this demo. Your code is <b>${esc(g.code)}</b>.</p><button class="b p">Verify and open</button><button type="button" class="b q" data-a="gate-back">Use another email</button>`
-    : `<label class="f"><span>Name <small>optional</small></span><input id="g-name" name="name" autocomplete="name"></label><label class="f"><span>Work email</span><input id="g-email" name="email" type="email" autocomplete="email" required></label><button class="b">Get a code</button>`}</form></div></div>`;
+  <div class="r">${g.code !== undefined ? '' : `<div class="seg" role="group" aria-label="How to start">${T.map(([k, t]) => `<button type="button" data-a="gate-tab" data-v="${k}" aria-pressed="${k === tab}">${t}</button>`).join('')}</div>`}${body}
+  <p class="s foot"><button class="ln" data-a="privacy">Privacy notice</button> <button class="ln" data-a="contact">Contact and complaints</button></p></div></div>`;
+}
+/** Approve or reject from the link in an email. Works without signing in. */
+function linkPage(token) {
+  const L = U.link?.token === token ? U.link : (U.link = { token });
+  if (!L.d && !L.error && !L.busy) { L.busy = true; api(`/link/${encodeURIComponent(token)}`).then(d => { L.d = d; }, e => { L.error = e.message; }).finally(() => { L.busy = false; render(); }); }
+  const d = L.d, wrap = x => `<div class="solo"><div class="logo"><img src="icon.svg${new URL(import.meta.url).search}" alt=""><span>Visaloom</span></div>${x}</div>`;
+  if (L.error) return wrap(`<h1>This link does not work</h1><p>${esc(L.error)}</p><p><a class="b" href="#home">Open Visaloom</a></p>`);
+  if (!d) return wrap('<p class="boot">Opening the request</p>');
+  return wrap(`<div class="panel">${art(d.country, 'top')}<h1>${esc(d.traveller)} to ${esc(d.country_name)}</h1>${facts([['Dates', `${day(d.from_date)} to ${day(d.to_date)}`], ['Reason', esc(d.purpose) || 'Not given'], ['Travellers', d.people], ['Visa cost, about', inr(d.total)], ['Application', esc(d.code)], ['Approver', esc(d.approver)]])}
+  ${d.mine ? `<form data-f="link" style="margin-top:20px"><label class="f"><span>Reason, needed if you reject</span><input id="l-note" name="note" maxlength="400"></label><div class="row" style="margin-top:14px"><button class="b p" name="ok" value="1">Approve</button><button class="b x" name="ok" value="">Reject</button></div></form>` : `<p style="margin-top:18px">${tag(d.approval)} ${d.approval === 'Pending' ? 'This request has moved to someone else.' : `Decided${d.by ? ` by ${esc(d.by)}` : ''}. Nothing else is needed.`}</p>`}</div>`);
 }
 
 const NAV = {
-  employee: [['home', 'Home'], ['apply', 'Apply'], ['history', 'My visas'], ['track', 'Track'], ['decided', 'Approved and rejected'], ['inbox', 'Emails']],
-  manager: [['home', 'Home'], ['approvals', 'Approvals'], ['apply', 'Apply'], ['history', 'Visa history'], ['decided', 'Approved and rejected'], ['track', 'Track'], ['inbox', 'Emails']],
-  coordinator: [['home', 'Home'], ['approvals', 'Approvals'], ['apply', 'Apply'], ['history', 'Visa history'], ['decided', 'Approved and rejected'], ['track', 'Track'], ['reports', 'Reports'], ['inbox', 'Emails']],
-  admin: [['home', 'Case queue'], ['agents', 'AI agents'], ['apply', 'Apply for someone'], ['history', 'Visa history'], ['track', 'Track'], ['reports', 'Reports'], ['inbox', 'Emails']],
+  employee: [['home', 'Home'], ['apply', 'Apply'], ['history', 'My visas'], ['track', 'Track'], ['decided', 'Approved and rejected'], ['inbox', 'Messages'], ['privacy', 'Privacy and complaints']],
+  manager: [['home', 'Home'], ['approvals', 'Approvals'], ['apply', 'Apply'], ['history', 'Visa history'], ['decided', 'Approved and rejected'], ['track', 'Track'], ['inbox', 'Messages'], ['privacy', 'Privacy and complaints']],
+  coordinator: [['home', 'Home'], ['approvals', 'Approvals'], ['apply', 'Apply'], ['history', 'Visa history'], ['decided', 'Approved and rejected'], ['track', 'Track'], ['reports', 'Reports'], ['people', 'Company and people'], ['keys', 'API keys'], ['inbox', 'Messages'], ['privacy', 'Privacy and complaints']],
+  admin: [['home', 'Case queue'], ['agents', 'AI agents'], ['apply', 'Apply for someone'], ['history', 'Visa history'], ['track', 'Track'], ['reports', 'Reports'], ['people', 'Companies and people'], ['inbox', 'Messages'], ['privacy', 'Requests and complaints']],
+  agent: [['home', 'Home'], ['apply', 'Apply for a client'], ['history', 'Client visas'], ['track', 'Track'], ['keys', 'API keys'], ['inbox', 'Messages'], ['privacy', 'Privacy and complaints']],
 };
 const route = () => decodeURIComponent(location.hash.slice(1)) || 'home';
 
 function render() {
   const f = document.activeElement, id = f?.id, sel = f && 'selectionStart' in f ? [f.selectionStart, f.selectionEnd] : null, root = $('#root');
-  if (!M.me) { root.innerHTML = gate(); }
+  if (route().startsWith('decide-')) root.innerHTML = linkPage(route().slice(7));
+  else if (!M.me) { root.innerHTML = gate(); }
   else if (!S) { root.innerHTML = '<p class="boot">Opening your workspace</p>'; return; }
   else {
     const r = route(), tab = r.startsWith('case-') ? '' : r;
-    const waiting = { approvals: S.apps.filter(canDecide).length, agents: S.proposals.filter(p => p.state === 'waiting').length };
-    const V = { home: M.me.role === 'admin' ? queue : home, apply, history, track, approvals, decided, reports, agents, inbox };
+    const waiting = { approvals: S.apps.filter(canDecide).length, agents: S.proposals.filter(p => p.state === 'waiting').length, ...(M.me.role === 'admin' ? { privacy: S.requests.filter(r => r.state === 'open').length } : {}) };
+    const V = { home: M.me.role === 'admin' ? queue : home, apply, history, track, approvals, decided, reports, agents, inbox, people, keys, privacy };
     const allowed = NAV[M.me.role].some(n => n[0] === r);
-    const nav = NAV[M.me.role], item = ([k, t]) => `<a href="#${k}" ${k === tab ? 'aria-current="page"' : ''}>${icon(k)}<span class="t">${t}</span>${waiting[k] ? `<span class="n">${waiting[k]}</span>` : ''}</a>`, first = nav.slice(0, 4), later = nav.slice(first.length), paper = r.startsWith('checklist-') ? checklistPaper(r.slice(10)) : r.startsWith('invoice-') ? invoicePaper(r.slice(8)) : null;
+    const nav = NAV[M.me.role], item = ([k, t]) => `<a href="#${k}" ${k === tab ? 'aria-current="page"' : ''}>${icon(k)}<span class="t">${t}</span>${waiting[k] ? `<span class="n">${waiting[k]}</span>` : ''}</a>`, first = nav.slice(0, 4), later = nav.slice(first.length), paper = r.startsWith('checklist-') ? checklistPaper(r.slice(10)) : r.startsWith('invoice-') ? invoicePaper(r.slice(8)) : r.startsWith('form-') ? formPaper(r.slice(5)) : r.startsWith('letter-') ? letterPaper(r.slice(7)) : null;
     root.innerHTML = `<a class="skip" href="#main" data-a="skip">Skip to content</a><div class="shell"><header class="rail"><div class="logo"><img src="icon.svg${new URL(import.meta.url).search}" alt=""><span>Visaloom</span></div>
     <nav class="side" aria-label="Main">${nav.map(item).join('')}</nav>
-    <div class="me">${face(M.me.name)}<b>${esc(M.me.name)}</b><span>${ROLE[M.me.role]}</span><label><span>Switch role</span><select id="role" data-c="role">${Object.entries(ROLE).map(([k, t]) => `<option value="${k}" ${k === M.me.role ? 'selected' : ''}>${t}</option>`).join('')}</select></label><button data-a="help">${icon('help')}<span>Help</span></button><button data-a="leave" aria-label="Sign out">${icon('out')}<span>Sign out</span></button></div></header>
+    <div class="me">${face(M.me.name)}<b>${esc(M.me.name)}</b><span>${ROLE[M.me.role]}</span>${M.switcher ? `<label><span>View as (sample visa desk included)</span><select id="role" data-c="role">${M.switcher.map(p => `<option value="${p.id}" ${p.id === M.me.id ? 'selected' : ''}>${esc(p.name)}, ${ROLE[p.role].toLowerCase()}</option>`).join('')}</select></label>` : M.demo && !M.signed ? `<label><span>Switch role</span><select id="role" data-c="role">${Object.entries(ROLE).map(([k, t]) => `<option value="${k}" ${k === M.me.role ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}<button data-a="help">${icon('help')}<span>Help</span></button><button data-a="leave" aria-label="Sign out">${icon('out')}<span>Sign out</span></button></div></header>
     <nav class="tabs" aria-label="Main">${first.map(item).join('')}${`<button data-a="more" ${later.some(x => x[0] === tab) ? 'aria-current="page"' : ''}>${icon('more')}<span class="t">More</span></button>`}</nav>
-    <main id="main" tabindex="-1" class="${U.enter ? 'enter' : ''}"><div class="note"><span>Sample data only. Do not enter real passport details.</span><span>${M.me.last_login ? `Last sign-in ${when(M.me.last_login)}` : 'First sign-in'}</span><span class="ai ${M.ai ? 'on' : ''}">${M.ai ? `Live AI on${M.ai_name ? `, ${esc(M.ai_name)}` : ''}` : 'Live AI off, using built-in rules'}${S.clock_moved ? '. Demo clock moved forward' : ''}</span></div>
+    <main id="main" tabindex="-1" class="${U.enter ? 'enter' : ''}"><div class="note"><span>${M.demo ? 'Sample data only. ' : 'Trial version. '}Do not enter real passport details yet.</span><span>${M.me.last_login ? `Last sign-in ${when(M.me.last_login)}` : 'First sign-in'}</span><span class="ai ${M.ai ? 'on' : ''}">${M.ai ? `Live AI on${M.ai_name ? `, ${esc(M.ai_name)}` : ''}` : 'Live AI off, using built-in rules'}${S.clock_moved ? '. Demo clock moved forward' : ''}</span></div>
     ${paper ?? (r.startsWith('case-') ? casePage(r.slice(5)) : allowed ? V[r]() : '<h1>Page not found</h1><p><a href="#home">Go home</a></p>')}</main></div>`;
     U.enter = false;
     const log = $('.log'); if (log) log.scrollTop = log.scrollHeight;
@@ -154,22 +172,30 @@ function todo() {
   const out = [];
   for (const a of S.apps) {
     if (canDecide(a)) out.push([a, `Approve or reject ${a.owner}'s trip`]);
-    if (a.owner_id !== M.me.id || !open(a) || !['Approved', 'Not required'].includes(a.approval)) continue;
+    if (!(a.owner_id === M.me.id || (a.created_by === M.me.id && M.me.role !== 'admin')) || !open(a) || !['Approved', 'Not required'].includes(a.approval)) continue;
+    if (!['Pending', 'Data mismatch'].includes(a.visa_status)) continue;
     if (a.readiness.findings) out.push([a, `Fix ${a.readiness.findings} mismatch${a.readiness.findings > 1 ? 'es' : ''} in your documents`]);
     if (a.readiness.missing.length && !a.checklist_at) out.push([a, `Add ${a.readiness.missing.length} missing document${a.readiness.missing.length > 1 ? 's' : ''}`]);
     else if (!a.checklist_at && !a.readiness.findings) out.push([a, 'Submit your checklist']);
   }
   return out;
 }
+function agentHome() {
+  const l = S.apps, live = l.filter(open), won = l.filter(a => a.outcome === 'Approved').length, t = todo();
+  return hero('world', `<h1>Hello, ${esc(M.me.name.split(' ')[0])}</h1><p class="lede">Apply for your clients, follow every file and connect your own site.</p><div class="row"><a class="b p" href="#apply">${icon('apply')}Apply for a client</a><a class="b glass" href="#keys">${icon('keys')}API keys</a></div>`, 'slim all')
+  + `<div class="kp">${[[live.length, 'open files', ''], [t.length, 'need something from you', t.length ? 'warn' : ''], [won, 'visas granted', won ? 'ok' : ''], [inr(l.filter(a => !a.cancelled_at).reduce((s, a) => s + Math.round(a.fees.per.handling * a.traveller_count / 10), 0)), 'sample commission, 10% of our handling fee', '']].map(([n, x, c]) => `<div class="${c}"><b>${n}</b>${x}</div>`).join('')}</div><div class="two eq">${copilotBox()}<section class="do"><h2>For you to do</h2>${todoList(t)}</section></div>`;
+}
+const todoList = t => t.length ? `<ul class="todo">${t.map(([a, x]) => `<li><a href="#${canDecide(a) ? 'approvals' : `case-${esc(a.code)}`}">${thumb(a.country)}<span class="w"><b>${esc(x)}</b><small>${esc(a.code)}, ${esc(a.owner)}, ${esc(a.country_name)}, ${day(a.from_date)}</small></span>${icon('go')}</a></li>`).join('')}</ul>` : '<p class="empty">You are up to date. Nothing is waiting on you.</p>';
 function home() {
-  const mine = S.apps.filter(a => a.owner_id === M.me.id && open(a)).sort((x, y) => x.from_date.localeCompare(y.from_date));
+  if (M.me.role === 'agent') return agentHome();
+  const mine = S.apps.filter(a => (a.owner_id === M.me.id || a.mine >= 0) && open(a)).sort((x, y) => x.from_date.localeCompare(y.from_date));
   const lead = mine[0] || S.apps.filter(canDecide)[0] || S.apps.filter(open)[0], t = todo();
   const hi = `Hello, ${esc(M.me.name.split(' ')[0])}`;
   return (lead ? hero(lead.country, `<h1>${hi}</h1><p class="lede">${mine[0] ? 'Your next trip is' : `${esc(lead.owner)}'s trip to`} <b>${esc(lead.country_name)}</b>, ${day(lead.from_date)} to ${day(lead.to_date)}</p>
     <div class="stats"><div>${ring(lead.readiness.score, 64)}<span><b>File ready</b>${lead.readiness.score} of 100</span></div><div><strong>${Math.max(0, lead.readiness.slack)}</strong><span><b>Days left</b>File by ${day(lead.readiness.latest)}</span></div></div>
     <div class="row"><a class="b p" href="#case-${esc(lead.code)}">Open ${esc(lead.code)}</a><a class="b glass" href="#apply">${icon('apply')}Apply for a visa</a></div>`)
     : hero('world', `<h1>${hi}</h1><p class="lede">Where do you need to be? Tell the copilot, or start an application.</p><div class="row"><a class="b p" href="#apply">Apply for a visa</a></div>`, 'all'))
-  + `<div class="two eq">${copilotBox()}<section class="do"><h2>For you to do</h2>${t.length ? `<ul class="todo">${t.map(([a, x]) => `<li><a href="#${canDecide(a) ? 'approvals' : `case-${esc(a.code)}`}">${thumb(a.country)}<span class="w"><b>${esc(x)}</b><small>${esc(a.code)}, ${esc(a.country_name)}, ${day(a.from_date)}</small></span>${icon('go')}</a></li>`).join('')}</ul>` : '<p class="empty">You are up to date. Nothing is waiting on you.</p>'}</section></div>
+  + `<div class="two eq">${copilotBox()}<section class="do"><h2>For you to do</h2>${todoList(t)}</section></div>
   ${mine.length > 1 ? `<section><h2>Your trips</h2><div class="cards">${mine.map(a => sticker(a)).join('')}</div></section>` : lead ? `<section><h2>Where ${mine[0] ? 'your trip' : esc(lead.code)} stands</h2><div class="panel">${journey(lead)}</div></section>` : ''}`;
 }
 function queue() {

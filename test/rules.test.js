@@ -21,11 +21,12 @@ test('names match in any order and with a title', () => {
 test('Schengen insurance minimum does not apply elsewhere', () => {
   const f = { name: 'Asha Rao', cover_from: '2027-03-10', cover_to: '2027-03-16', cover_amount_eur: '15000' };
   assert.equal(R.compare('insurance', f, app, t).length, 1);
+  assert.equal(R.compare('insurance', f, { ...app, country: 'BY' }, t).length, 0, 'Belarus asks for 10,000');
   assert.equal(R.compare('insurance', f, { ...app, country: 'JP' }, t).length, 0);
 });
 test('fees add GST on handling only', () => {
   const f = R.fees({ country: 'DE', traveller_count: 2 });
-  assert.equal(f.total, 2 * (9900 + 2100 + 900 + 350) + 324);
+  assert.equal(f.total, 2 * (9000 + 2100 + 900 + 350) + 324);
   assert.equal(R.inWords(26824), 'Twenty six thousand eight hundred twenty four rupees only');
   assert.equal(R.inWords(100000), 'One lakh rupees only');
 });
@@ -53,10 +54,12 @@ test('status changes follow the order and their conditions', () => {
   assert.equal(R.readiness(app, docs, '2027-01-01').score, 100);
 });
 test('application validation catches bad travellers', () => {
-  const b = { type: 'Personal', country: 'SG', visa_type: 'Tourist', entry: 'Single', state: 'Kerala', from_date: '2027-03-10', to_date: '2027-03-12', consent: true, pay_mode: 'Online', contact: { mobile: '+91 0000055501', email: 'a@example.com', address: '1 Sample Street' }, travellers: [{ kind: 'Adult', name: 'Asha Rao', passport: 'z0001234', issue: '2021-01-01', expiry: '2031-01-01', pan: 'SAMPL1234X', dob: '1990-01-01', gender: 'Female', marital: 'Single' }] };
+  const b = { type: 'Personal', country: 'SG', visa_type: 'Tourist', entry: 'Single', state: 'Kerala', from_date: '2027-03-10', to_date: '2027-03-12', consent: true, pay_mode: 'Online', contact: { mobile: '+91 0000055501', email: 'a@example.com', address: '1 Sample Street' }, travellers: [{ kind: 'Adult', name: 'Asha Rao', passport: 'z0001234', issue: '2021-01-01', expiry: '2031-01-01', pan: 'SAMPL1234X', dob: '1990-01-01', gender: 'Female', marital: 'Single' }], parent_consent: true };
   assert.ok(R.validateApplication(b, '2026-12-28').value);
   const inf = { ...b, travellers: [...b.travellers, { kind: 'Infant', name: 'Baby Rao', passport: 'Z0001235', issue: '2026-01-01', expiry: '2031-01-01', dob: '2020-01-01', gender: 'Male' }] };
   assert.match(R.validateApplication(inf, '2026-12-28').errors['travellers.1.dob'], /under 2/);
+  assert.ok(R.validateApplication({ ...inf, parent_consent: false }, '2026-12-28').errors.parent_consent);
+  assert.ok(R.validateApplication({ ...b, country: 'AE' }, '2026-12-28').errors['answers.history'], 'asked only where it matters');
   assert.ok(R.validateApplication({ ...b, consent: 'yes' }, '2026-12-28').errors.consent);
   assert.ok(R.validateApplication({ ...b, from_date: '2026-12-28' }, '2026-12-28').errors.from_date);
   assert.ok(R.validateApplication({ ...b, country: 'constructor' }, '2026-12-28').errors.country);
@@ -66,4 +69,37 @@ test('report questions become filters', () => {
   assert.deepEqual(f("Rohit's visas approved since 1 October"), { status: 'Visa approved', from: '2026-10-01', name: 'Rohit Jain' });
   assert.deepEqual(f('trips rejected in November'), { approval: 'Rejected', from: '2026-11-01', to: '2026-11-30' });
   assert.deepEqual(f('files waiting to be submitted'), { status: 'Ready for submission' });
+});
+
+const need = (x, req = true) => R.documentsFor({ country: 'DE', type: 'Official', from_date: '2027-03-10', to_date: '2027-03-16', ...x }).filter(d => d.required === req).map(d => d.key);
+test('the list is as short as the trip allows', () => {
+  assert.deepEqual(need({ country: 'VN', type: 'Personal' }), ['passport', 'photo']);
+  assert.deepEqual(need({ country: 'AE', answers: { history: 'travel' } }), ['passport', 'photo', 'ticket', 'invite']);
+  assert.deepEqual(need({ country: 'AE', answers: { history: 'none' } }), ['passport', 'photo', 'ticket', 'itr', 'payslips']);
+  assert.ok(need({ country: 'DE' }).includes('itr') && !need({ country: 'NL' }).includes('itr'), 'the Dutch list takes bank statements or tax returns');
+  assert.ok(!need({ country: 'GB' }).includes('insurance'));
+  assert.ok(need({ country: 'AE', answers: { history: 'travel' }, travellers: [{ kind: 'Adult', dob: '1960-01-01' }] }).includes('insurance'), 'the UAE asks people over 60 for insurance');
+  for (const k of Object.keys(R.COUNTRIES)) for (const type of ['Official', 'Personal']) { const l = R.documentsFor({ country: k, type }); assert.ok(l.every(d => d.name && d.note), `${k} explains every document`); assert.equal(new Set(l.map(d => d.key)).size, l.length); }
+});
+test('each traveller has a checklist, and shared papers appear once', () => {
+  const l = need({ type: 'Personal', travellers: [{ kind: 'Adult', name: 'A' }, { kind: 'Adult', name: 'B', work: 'Retired' }, { kind: 'Child', name: 'C' }] });
+  assert.equal(l.filter(k => k.startsWith('ticket')).length, 1);
+  assert.ok(l.includes('passport') && l.includes('passport.1') && l.includes('passport.2'));
+  assert.ok(l.includes('pension.1') && !l.includes('work.1') && l.includes('birth.2') && l.includes('consent.2') && !l.includes('bank.2'));
+});
+test('each traveller is compared with their own details', () => {
+  const two = { ...app, travellers: [t, { name: 'Dev Rao', passport: 'Z0005678', expiry: '2031-01-01' }] };
+  assert.deepEqual(R.compare('passport.1', R.specimen('passport.1', two, 'clean'), two), []);
+  assert.match(R.compare('passport.1', R.specimen('passport', two, 'clean'), two)[0].message, /Asha Rao/);
+  assert.deepEqual(R.compare('ticket', { ...R.specimen('ticket', two, 'clean'), name: 'Dev Rao' }, two), []);
+});
+test('a refund follows how far the case has gone', () => {
+  const p = { ...app, type: 'Personal', paid_at: 1 }, f = R.fees(p);
+  assert.equal(R.refundFor(p).amount, f.total);
+  assert.equal(R.refundFor({ ...p, checklist_at: 1 }).amount, f.total - 900 - 162);
+  assert.equal(R.refundFor({ ...p, visa_status: 'Submitted to consulate' }).amount, 0);
+  assert.equal(R.refundFor({ ...p, paid_at: null }).amount, 0);
+});
+test('new destinations are understood in plain words', () => {
+  for (const [w, k] of [['Vienna', 'AT'], ['Tirana', 'AL'], ['Minsk', 'BY'], ['Djibouti', 'DJ'], ['Shanghai', 'CN'], ['Milan', 'IT'], ['Zurich', 'CH'], ['Riyadh', 'SA'], ['Cape Town', 'ZA'], ['Hanoi', 'VN'], ['Barcelona', 'ES']]) assert.equal(R.parseTrip(`${w}, 3 to 9 May, client visit`, '2026-12-28').country, k, w);
 });

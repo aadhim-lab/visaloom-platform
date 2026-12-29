@@ -65,13 +65,40 @@ const migrations = [
     `ALTER TABLE users ADD company VARCHAR(80) NOT NULL DEFAULT 'Meridian Works Ltd', ADD last_login BIGINT NULL, ADD prev_login BIGINT NULL`,
     `INSERT IGNORE INTO documents (app_id, doc_key, findings) SELECT a.id, k.doc_key, '[]' FROM applications a JOIN (SELECT 'ppcopy' AS doc_key UNION SELECT 'deposits' UNION SELECT 'aadhaar') k`,
   ],
+  [
+    `ALTER TABLE workspaces ADD kind VARCHAR(10) NOT NULL DEFAULT 'demo', ADD owner_id BIGINT NULL, ADD seen_at BIGINT NOT NULL DEFAULT 0`,
+    `ALTER TABLE users MODIFY role ENUM('employee','manager','coordinator','admin','agent') NOT NULL, ADD cost_code VARCHAR(20) NOT NULL DEFAULT '', ADD active TINYINT NOT NULL DEFAULT 1,
+      ADD notify_sms TINYINT NOT NULL DEFAULT 1, ADD notify_wa TINYINT NOT NULL DEFAULT 0, ADD invite_hash CHAR(64) NULL`,
+    `ALTER TABLE sessions ADD acct BIGINT NULL`,
+    `ALTER TABLE applications ADD answers JSON NULL, ADD members JSON NULL, ADD addons JSON NULL, ADD courier JSON NULL, ADD refund JSON NULL, ADD cancelled_at BIGINT NULL,
+      ADD refusal VARCHAR(20) NULL, ADD pay_link VARCHAR(60) NULL, ADD closed_at BIGINT NULL`,
+    `ALTER TABLE documents ADD file_id CHAR(36) NULL`,
+    `ALTER TABLE emails ADD channel VARCHAR(10) NOT NULL DEFAULT 'email', ADD sent_at BIGINT NULL, ADD tries INT NOT NULL DEFAULT 0`,
+    `CREATE TABLE companies (id BIGINT AUTO_INCREMENT PRIMARY KEY, ws CHAR(36) NOT NULL, name VARCHAR(80) NOT NULL, domains VARCHAR(300) NOT NULL DEFAULT '', join_code VARCHAR(12) NOT NULL,
+      created_at BIGINT NOT NULL, UNIQUE (ws, name), UNIQUE (join_code), FOREIGN KEY (ws) REFERENCES workspaces(id) ON DELETE CASCADE)`,
+    `CREATE TABLE accounts (email_hash CHAR(64) PRIMARY KEY, ws CHAR(36) NOT NULL, user_id BIGINT NOT NULL, pass_hash VARCHAR(200) NOT NULL, fails INT NOT NULL DEFAULT 0, locked_until BIGINT NOT NULL DEFAULT 0,
+      created_at BIGINT NOT NULL, FOREIGN KEY (ws) REFERENCES workspaces(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
+    `CREATE TABLE signups (email_hash CHAR(64) PRIMARY KEY, data_enc TEXT NOT NULL, code_hash CHAR(64) NOT NULL, tries INT NOT NULL DEFAULT 0, expires_at BIGINT NOT NULL)`,
+    `CREATE TABLE files (id CHAR(36) PRIMARY KEY, app_id BIGINT NOT NULL, doc_key VARCHAR(24) NOT NULL, media VARCHAR(40) NOT NULL, size INT NOT NULL, data LONGBLOB NOT NULL, at BIGINT NOT NULL,
+      INDEX (app_id, doc_key), FOREIGN KEY (app_id) REFERENCES applications(id) ON DELETE CASCADE)`,
+    `CREATE TABLE requests (id BIGINT AUTO_INCREMENT PRIMARY KEY, ws CHAR(36) NOT NULL, user_id BIGINT NOT NULL, kind VARCHAR(12) NOT NULL, text_enc TEXT NULL, reply VARCHAR(600) NULL,
+      state VARCHAR(12) NOT NULL DEFAULT 'open', at BIGINT NOT NULL, closed_at BIGINT NULL, INDEX (ws, state), FOREIGN KEY (ws) REFERENCES workspaces(id) ON DELETE CASCADE)`,
+    `CREATE TABLE api_keys (id BIGINT AUTO_INCREMENT PRIMARY KEY, ws CHAR(36) NOT NULL, user_id BIGINT NOT NULL, name VARCHAR(60) NOT NULL, tail CHAR(4) NOT NULL, key_hash CHAR(64) NOT NULL UNIQUE,
+      created_at BIGINT NOT NULL, used_at BIGINT NULL, FOREIGN KEY (ws) REFERENCES workspaces(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
+    `INSERT IGNORE INTO companies (ws, name, domains, join_code, created_at) SELECT ws, company, 'example.com', UPPER(SUBSTRING(SHA2(CONCAT(ws, company, RAND()), 256), 1, 10)), 0 FROM users WHERE company<>'' GROUP BY ws, company`,
+    `UPDATE workspaces SET seen_at=created_at WHERE seen_at=0`,
+    `DROP TABLE IF EXISTS otps`,
+  ],
 ];
 
 export async function migrate() {
   await q('CREATE TABLE IF NOT EXISTS schema_version (v INT PRIMARY KEY)');
   const v = (await one('SELECT MAX(v) AS v FROM schema_version')).v || 0;
   for (let i = v; i < migrations.length; i++) {
-    for (const sql of migrations[i]) await q(sql.replace(/^CREATE TABLE (?!IF)/, 'CREATE TABLE IF NOT EXISTS '));
+    for (const sql of migrations[i]) {
+      // A restart in the middle of an upgrade runs it again, so a column that is already there is fine.
+      try { await q(sql.replace(/^CREATE TABLE (?!IF)/, 'CREATE TABLE IF NOT EXISTS ')); } catch (e) { if (e.errno !== 1060) throw e; }
+    }
     await q('INSERT INTO schema_version VALUES (?)', [i + 1]);
   }
 }

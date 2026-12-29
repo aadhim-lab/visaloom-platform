@@ -37,11 +37,13 @@ const jpg = Buffer.concat([Buffer.from('ffd8ffe0', 'hex'), Buffer.alloc(400, 7)]
 
 function client() {
   let cookie = '';
-  return async (path, body, headers = {}) => {
+  const call = async (path, body, headers = {}) => {
     const r = await fetch(base + path, { method: body === undefined ? 'GET' : 'POST', headers: { 'content-type': 'application/json', cookie, ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
     const c = r.headers.get('set-cookie'); if (c) cookie = c.split(';')[0];
     return { status: r.status, body: await r.json() };
   };
+  call.cookie = () => cookie;
+  return call;
 }
 const as = async (c, role) => assert.equal((await c('/auth/enter', { role })).status, 200);
 const finish = async (c, p) => {
@@ -61,7 +63,7 @@ test('each role sees only its own rows', async () => {
   await as(c, 'employee'); assert.deepEqual((await codes()).sort(), ['VL-1036', 'VL-1041']);
   await as(c, 'manager'); assert.ok(!(await codes()).includes('VL-1036'), 'personal trips stay private');
   await as(c, 'coordinator'); assert.ok(!(await codes()).includes('VL-1036'));
-  await as(c, 'admin'); assert.equal((await codes()).length, 10);
+  await as(c, 'admin'); assert.equal((await codes()).length, 11);
 });
 test('one workspace cannot reach another', async () => {
   const a = client(), b = client();
@@ -75,7 +77,7 @@ test('one workspace cannot reach another', async () => {
 test('roles cannot act outside their powers', async () => {
   const c = client(); await as(c, 'employee');
   const no = async (p, b) => { const s = (await c(p, b)).status; assert.ok([403, 404, 422].includes(s), `${p} gave ${s}`); };
-  await no('/apps/VL-1041/status', { status: 'Documents in order' }); await no('/apps/VL-1041/docs/pages/verify', { on: true });
+  await no('/apps/VL-1041/status', { status: 'Documents in order' }); await no('/apps/VL-1041/docs/photo/verify', { on: true });
   await no('/apps/VL-1042/decide', { ok: true }); await no('/apps/VL-1041/delete', {}); await no('/apps/VL-1041/agent', {}); await no('/settings', { slot: 'auto' }); await no('/profile?user=1'); await no('/report', { question: 'all trips' });
   await as(c, 'manager'); await no('/apps/VL-1043/decide', { ok: true });
   await as(c, 'coordinator'); assert.equal((await c('/apps/VL-1041/delete', {})).status, 422, 'approved trips cannot be deleted');
@@ -99,13 +101,147 @@ test('passport numbers are encrypted in the database', async () => {
   const dump = JSON.stringify([await db.q('SELECT * FROM users'), await db.q('SELECT * FROM applications'), await db.q('SELECT * FROM documents'), await db.q('SELECT * FROM events'), await db.q('SELECT * FROM emails'), await db.q('SELECT * FROM proposals'), await db.q('SELECT * FROM runs')]);
   assert.ok(!dump.includes(p));
 });
-test('registration needs the right code', async () => {
-  const c = client(), email = `new${Date.now()}@example.com`;
-  const { demo_code } = (await c('/auth/code', { name: 'New Person', email })).body;
-  assert.equal((await c('/auth/verify', { email, code: '000000' })).status, 422);
-  assert.equal((await c('/auth/verify', { email, code: demo_code })).status, 200);
-  assert.equal((await c('/meta')).body.me.role, 'employee');
-  assert.equal((await c('/auth/verify', { email, code: demo_code })).status, 422, 'codes work once');
+const PASS = 'long enough 1';
+const signUp = async (c, b) => { const r = await c('/auth/register', { password: PASS, agree: true, ...b }); assert.equal(r.status, 200, JSON.stringify(r.body)); return c('/auth/verify', { email: b.email, code: r.body.demo_code }); };
+let seq = Date.now();
+const company = async () => { const d = `firm${++seq}.example.org`, c = client(); assert.equal((await signUp(c, { kind: 'company', name: 'Nila Das', email: `nila@${d}`, company: 'Firm Ltd' })).status, 200); return { c, d, list: async () => (await c('/people')).body }; };
+test('a company registers, and its account lasts in any browser', async () => {
+  const { c, d } = await company();
+  assert.equal((await c('/meta')).body.me.role, 'coordinator'); assert.equal((await c('/meta')).body.demo, false);
+  assert.equal((await c('/state')).body.apps.length, 0);
+  const other = client();
+  assert.equal((await other('/auth/login', { email: `nila@${d}`, password: 'wrong password' })).status, 422);
+  assert.equal((await other('/auth/login', { email: `nila@${d}`, password: PASS })).status, 200);
+  assert.equal((await other('/meta')).body.me.name, 'Nila Das');
+  assert.equal((await client()('/auth/register', { kind: 'company', name: 'X Y', email: 'x@gmail.com', company: 'X', password: PASS, agree: true })).status, 422, 'no public mailboxes');
+  assert.equal((await client()('/auth/register', { kind: 'company', name: 'Nila', email: `nila@${d}`, company: 'Again', password: PASS, agree: true })).status, 422, 'one account for each email');
+  for (let i = 0; i < 8; i++) await other('/auth/login', { email: `nila@${d}`, password: 'wrong password' });
+  assert.equal((await other('/auth/login', { email: `nila@${d}`, password: PASS })).status, 429, 'guessing locks the account');
+});
+test('only people the company knows can join', async () => {
+  const { c, d, list } = await company(), { join_code } = (await list()).companies[0], j = client();
+  const bad = async b => assert.equal((await client()('/auth/register', { kind: 'join', name: 'Ravi K', password: PASS, agree: true, ...b })).status, 422);
+  await bad({ email: `ravi@${d}`, code: 'NOPE1234' }); await bad({ email: 'ravi@elsewhere.org', code: join_code });
+  const code = (await j('/auth/register', { kind: 'join', name: 'Ravi K', email: `ravi@${d}`, code: join_code, password: PASS, agree: true })).body.demo_code;
+  assert.equal((await j('/auth/verify', { email: `ravi@${d}`, code: '000000' })).status, 422);
+  assert.equal((await j('/auth/verify', { email: `ravi@${d}`, code })).status, 200);
+  assert.equal((await j('/meta')).body.me.role, 'employee');
+  assert.equal((await j('/auth/verify', { email: `ravi@${d}`, code })).status, 422, 'codes work once');
+  assert.equal((await j('/people')).status, 403);
+  assert.equal((await j('/auth/enter', { user: 1 })).status, 403, 'only the owner may look around as others');
+  // A manager is invited by name. The company code cannot claim that place.
+  const add = (await c('/people', { name: 'Tara M', email: `tara@${d}`, role: 'manager', company: 'Firm Ltd', dept: 'Sales', cost_code: 'T-1' })).body;
+  await bad({ email: `tara@${d}`, code: join_code }); await bad({ email: `ravi2@${d}`, code: add.invite });
+  const t = client(); assert.equal((await signUp(t, { kind: 'join', name: 'Tara M', email: `tara@${d}`, code: add.invite })).status, 200);
+  assert.equal((await t('/meta')).body.me.role, 'manager');
+  const ravi = (await list()).people.find(p => p.name === 'Ravi K');
+  await c(`/people/${ravi.id}/active`, { on: false });
+  assert.equal((await j('/state')).status, 401, 'leavers are signed out');
+  assert.equal((await client()('/auth/login', { email: `ravi@${d}`, password: PASS })).status, 422);
+  const me = (await list()).people.find(p => p.role === 'coordinator');
+  assert.equal((await c('/people', { ...me, role: 'employee' })).status, 422, 'the last coordinator stays');
+});
+const day = n => new Date(Date.now() + 5.5 * 36e5 + n * 864e5).toISOString().slice(0, 10);
+const person = (n, x = {}) => ({ kind: 'Adult', passport: `Z000${n}`, issue: '2021-01-01', expiry: '2035-01-01', pan: 'SAMPL1234X', dob: '1990-01-01', gender: 'Female', marital: 'Single', ...x });
+const trip = x => ({ type: 'Official', country: 'DE', visa_type: 'Business', entry: 'Single', state: 'Kerala', from_date: day(60), to_date: day(65), purpose: 'Meetings', consent: true, contact: { mobile: '+91 0000055501', email: 'a@example.com', address: '1 Sample Street' }, travellers: [person('9001')], pay_mode: 'Online', ...x });
+const png = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(400, 3)]).toString('base64');
+test('a group trip: each traveller sees only their own papers', async () => {
+  const c = client(); await as(c, 'coordinator');
+  const p = (await c('/state')).body.people, id = n => p.find(x => x.name.startsWith(n)).id;
+  const b = trip({ for_user: id('Ananya'), travellers: [person('9101'), person('9102', { user: id('Kabir') })] });
+  assert.equal((await c('/apps', { ...b, travellers: [person('9101'), person('9102')] })).status, 422, 'every traveller is a named employee');
+  const { code } = (await c('/apps', b)).body; assert.ok(code);
+  const all = (await c('/state')).body.apps.find(a => a.code === code); assert.equal(all.traveller_count, 2); assert.equal(all.fees.travellers, 2);
+  await as(c, 'employee'); const { code: no } = (await c('/apps', trip({ travellers: [person('9101'), person('9103', { user: id('Kabir') })] }))).body; assert.equal(no, undefined, 'employees apply for themselves');
+  const q = await db.one("SELECT u.id, u.ws FROM users u JOIN applications a ON a.ws=u.ws WHERE a.code=? AND u.name='Kabir Khan' ORDER BY a.id DESC", [code]);
+  const S = await import('../src/service.js'), a = await S.getApp({ id: q.id, role: 'employee', name: 'Kabir Khan' }, await S.loadWs(q.ws), code);
+  assert.match(a.travellers[0].passport, /^••••/); assert.equal(a.travellers[1].passport, 'Z0009102');
+  assert.ok(a.documents.every(d => d.traveller !== 0)); assert.equal(a.contact.address, undefined);
+});
+test('files are kept encrypted, open for the team, and never for a manager', async () => {
+  const c = client(); await as(c, 'employee');
+  await finish(c, c('/apps/VL-1041/docs/photo/file', { image: png, media: 'image/png' }));
+  const row = await db.one("SELECT data FROM files ORDER BY at DESC LIMIT 1"); assert.ok(!row.data.includes(Buffer.from('89504e47', 'hex')));
+  const get = async () => (await fetch(`${base}/apps/VL-1041/docs/photo/file`, { headers: { cookie: c.cookie() } }));
+  let r = await get(); assert.equal(r.status, 200); assert.equal(Buffer.from(await r.arrayBuffer()).toString('base64'), png); assert.match(r.headers.get('content-security-policy'), /sandbox/);
+  await as(c, 'manager'); assert.equal((await get()).status, 403); await as(c, 'coordinator'); assert.equal((await get()).status, 403);
+  await as(c, 'admin'); assert.equal((await get()).status, 200);
+  assert.ok((await c('/state')).body.events.some(e => /Opened the file/.test(e.text)));
+});
+test('papers from an earlier trip are used again, and only for the same person', async () => {
+  const c = client(); await as(c, 'employee');
+  const p = (await c('/profile')).body, mine = person('', { passport: p.passport, issue: p.issue, expiry: p.expiry, pan: p.pan, dob: p.dob });
+  const { code } = (await c('/apps', trip({ country: 'JP', type: 'Personal', visa_type: 'Tourist', travellers: [{ ...mine, name: 'Ananya Rao' }] }))).body;
+  const d = (await c('/state')).body.apps.find(a => a.code === code).documents;
+  assert.equal(d.find(x => x.key === 'passport').source, 'From VL-1036'); assert.ok(!d.find(x => x.key === 'ticket').supplied);
+  assert.ok(d.find(x => x.key === 'form').supplied, 'we prepare the form');
+  await as(c, 'coordinator'); const kabir = (await c('/state')).body.people.find(x => x.name === 'Kabir Khan').id;
+  const { code: other } = (await c('/apps', trip({ for_user: kabir, travellers: [mine] }))).body;
+  assert.ok((await c('/state')).body.apps.find(a => a.code === other).documents.every(x => !/^From/.test(x.source || '')), 'typing a passport number does not open its files');
+});
+test('a manager can answer from the email, once, without signing in', async () => {
+  const c = client(), out = client(); await as(c, 'manager');
+  await as(c, 'employee'); const { code } = (await c('/apps', trip())).body;
+  const mail = async () => (await c('/state')).body.emails.find(x => x.app_code === code && /approve/.test(x.subject))?.body;
+  await as(c, 'admin'); assert.doesNotMatch(await mail(), /#decide/, 'nobody else gets the link');
+  await as(c, 'manager'); const token = (await mail()).match(/#decide-(\S+)/)[1];
+  assert.equal((await out(`/link/${token}x`)).status, 404); assert.equal((await out(`/link/${token}`)).body.mine, true);
+  assert.equal((await out(`/link/${token}`, { ok: true })).status, 200); assert.equal((await out(`/link/${token}`, { ok: false, note: 'changed' })).status, 422);
+  assert.equal((await c('/state')).body.apps.find(a => a.code === code).approval, 'Approved');
+});
+test('pickup, receipt, refusal, return and refund', async () => {
+  const c = client(); await as(c, 'employee');
+  const sunday = [...Array(14).keys()].map(i => day(i + 2)).find(x => new Date(x).getUTCDay() === 0), ok = [...Array(14).keys()].map(i => day(i + 2)).find(x => new Date(x).getUTCDay() === 3);
+  assert.equal((await c('/apps/VL-1041/pickup', { date: sunday, window: '9 to 12', address: '1 Sample Street' })).status, 422);
+  assert.equal((await c('/apps/VL-1041/pickup', { date: ok, window: '9 to 12', address: '1 Sample Street' })).status, 200);
+  assert.equal((await c('/apps/VL-1041/courier', { leg: 'pickup' })).status, 403);
+  assert.ok(!JSON.stringify(await db.q('SELECT courier FROM applications')).includes('1 Sample Street'));
+  await as(c, 'admin'); await c('/apps/VL-1041/courier', { leg: 'pickup' }); await c('/apps/VL-1041/courier', { leg: 'pickup' });
+  await as(c, 'employee'); let s = (await c('/state')).body;
+  assert.ok(s.emails.some(m => /have arrived/.test(m.subject))); assert.ok(s.emails.some(m => m.channel === 'sms'));
+  await as(c, 'admin'); await c('/apps/VL-1038/status', { status: 'Collected from consulate' });
+  assert.equal((await c('/apps/VL-1038/status', { status: 'Visa rejected' })).status, 422, 'a refusal needs its reason');
+  assert.equal((await c('/apps/VL-1038/status', { status: 'Visa rejected', refusal: 'funds' })).status, 200);
+  for (let i = 0; i < 3; i++) assert.equal((await c('/apps/VL-1038/courier', { leg: 'delivery' })).status, 200);
+  assert.equal((await c('/state')).body.apps.find(a => a.code === 'VL-1038').visa_status, 'Passport delivered');
+  await as(c, 'employee');
+  const { code } = (await c('/apps', trip({ country: 'SG', type: 'Personal', visa_type: 'Tourist', travellers: [person('9300', { name: 'Ananya Rao' })] }))).body;
+  assert.equal((await c(`/apps/${code}/cancel`, { reason: '' })).status, 422); assert.equal((await c(`/apps/${code}/cancel`, { reason: 'Plans changed' })).status, 200);
+  assert.equal((await c(`/apps/${code}/docs/photo/tick`, { on: true })).status, 422);
+  assert.equal((await c(`/apps/${code}/refund`, { ok: true, ref: 'NEFT 1' })).status, 403);
+  await as(c, 'admin'); assert.equal((await c(`/apps/${code}/refund`, { ok: true, ref: 'NEFT 1' })).status, 200); assert.equal((await c(`/apps/${code}/refund`, { ok: true, ref: 'NEFT 1' })).status, 422);
+});
+test('people can see, and ask us to delete, what we hold', async () => {
+  const c = client(); await as(c, 'employee');
+  const d = (await c('/my-data')).body; assert.match(d.identity.passport, /^Z/); assert.ok(d.applications.length);
+  const { id } = (await c('/requests', { kind: 'deletion' })).body; assert.equal((await c('/requests', { kind: 'deletion' })).status, 422);
+  assert.equal((await c(`/requests/${id}`, { reply: 'Done for you', erase: true })).status, 403);
+  await as(c, 'admin'); assert.equal((await c(`/requests/${id}`, { reply: 'Done for you', erase: true })).status, 422, 'an open trip blocks it');
+  await c('/apps/VL-1041/cancel', { reason: 'Deleting my data' });
+  assert.equal((await c(`/requests/${id}`, { reply: 'Done for you', erase: true })).status, 200);
+  await as(c, 'employee'); const e = (await c('/my-data')).body; assert.equal(e.identity, null); assert.equal(e.applications.length, 0);
+});
+test('a travel agent applies for clients, on screen and by key', async () => {
+  const c = client(); await as(c, 'agent');
+  assert.deepEqual((await c('/state')).body.apps.map(a => a.code), ['VL-1033']); assert.equal((await c('/people')).status, 403);
+  const { key } = (await c('/keys', { name: 'Our site' })).body, x = (p, b) => client()(p, b, { authorization: `Bearer ${key}` });
+  assert.equal((await client()('/v1/countries')).status, 401); assert.equal((await x('/v1/countries')).body.length, 21);
+  const l = (await x('/v1/requirements', { country: 'VN', type: 'Personal' })).body.documents.filter(d => d.required).map(d => d.key); assert.deepEqual(l, ['passport', 'photo']);
+  const made = await x('/v1/applications', trip({ country: 'VN', visa_type: 'Tourist', travellers: [person('9400', { name: 'Omar Said' })] })); assert.equal(made.status, 201, JSON.stringify(made.body)); assert.equal(made.body.traveller, 'Omar Said');
+  assert.equal((await x('/v1/applications')).body.length, 2); assert.equal((await x('/v1/applications/VL-1041')).status, 404);
+  const k = (await c('/keys')).body[0]; await c(`/keys/${k.id}/remove`, {}); assert.equal((await x('/v1/countries')).status, 401);
+});
+test('online payment counts only with the provider signature', async () => {
+  const { c } = await company(), crypto = await import('node:crypto');
+  const pay = http.createServer((req, res) => { assert.match(req.headers.authorization, /^Basic /); res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ id: 'plink_1x' + seq, short_url: 'https://rzp.example/x' })); }).listen(0);
+  config.razorpay = { id: 'k', secret: 's', url: `http://127.0.0.1:${pay.address().port}` };
+  try {
+    const { code } = (await c('/apps', trip({ country: 'SG', type: 'Personal', visa_type: 'Tourist', travellers: [person('9500', { name: 'Nila Das' })] }))).body, paid = async () => Boolean((await c('/state')).body.apps.find(a => a.code === code).paid_at);
+    assert.equal(await paid(), false); assert.equal((await c(`/apps/${code}/pay`, {})).body.url, 'https://rzp.example/x');
+    const go = async sig => fetch(`${base}/pay/return?razorpay_payment_link_id=plink_1x${seq}&razorpay_payment_link_reference_id=r&razorpay_payment_link_status=paid&razorpay_payment_id=pay_1&razorpay_signature=${sig}`, { redirect: 'manual' });
+    await go('0'.repeat(64)); assert.equal(await paid(), false);
+    await go(crypto.createHmac('sha256', 's').update(`plink_1x${seq}|r|paid|pay_1`).digest('hex')); assert.equal(await paid(), true);
+  } finally { config.razorpay = { id: '', secret: '', url: '' }; pay.close(); pay.closeAllConnections(); }
 });
 
 const live = async fn => { process.env.ANTHROPIC_API_KEY = 'test'; seen.length = 0; try { await fn(); } finally { delete process.env.ANTHROPIC_API_KEY; } };
@@ -156,11 +292,8 @@ test('each release gets its own script and style addresses', async () => {
     assert.equal((await fetch(new URL(url, new URL('/', base)))).status, 200);
   }
 });
-test('a name is optional at registration and the last sign-in is shown', async () => {
+test('the last sign-in is shown', async () => {
   const c = client();
-  const { body } = await c('/auth/code', { email: 'neha.iyer@example.org' });
-  assert.equal((await c('/auth/verify', { email: 'neha.iyer@example.org', code: body.demo_code })).status, 200);
-  assert.equal((await c('/meta')).body.me.name, 'Neha Iyer');
   await as(c, 'employee'); assert.equal((await c('/meta')).body.me.last_login, null);
   await as(c, 'employee'); assert.ok((await c('/meta')).body.me.last_login > 0);
 });
@@ -168,8 +301,8 @@ test('every checklist document explains itself and new optional ones can be tick
   const c = client(); await as(c, 'employee');
   const docs = async () => (await c('/state')).body.apps.find(a => a.code === 'VL-1041').documents;
   assert.ok((await docs()).every(d => d.note));
-  for (const k of ['ppcopy', 'deposits', 'aadhaar']) assert.equal((await c(`/apps/VL-1041/docs/${k}/tick`, { on: true })).status, 200);
-  assert.ok((await docs()).filter(d => ['ppcopy', 'deposits', 'aadhaar'].includes(d.key)).every(d => d.supplied && !d.required));
+  for (const k of ['address', 'deposits', 'aadhaar']) assert.equal((await c(`/apps/VL-1041/docs/${k}/tick`, { on: true })).status, 200);
+  assert.ok((await docs()).filter(d => ['address', 'deposits', 'aadhaar'].includes(d.key)).every(d => d.supplied && !d.required));
 });
 
 const local = async fn => { config.localUrl = `http://127.0.0.1:${fake.address().port}`; seen.length = 0; try { await fn(); } finally { config.localUrl = ''; } };
