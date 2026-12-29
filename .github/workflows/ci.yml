@@ -7,7 +7,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     services:
       mysql:
         image: mysql:8.4
@@ -22,3 +22,8 @@ jobs:
       - run: npm ci
       - run: npm audit --omit=dev --audit-level=high
       - run: npm test
+      - name: Whole journey in Chrome and Firefox
+        run: |
+          DB_NAME=visaloom node server.js &
+          for i in $(seq 30); do curl -sf localhost:3000/api/meta > /dev/null && break; sleep 1; done
+          CHROMEDRIVER=$CHROMEWEBDRIVER/chromedriver GECKODRIVER=$GECKOWEBDRIVER/geckodriver node e2e/flow.mjs chrome firefox

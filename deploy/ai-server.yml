@@ -1,4 +1,4 @@
-# The open model behind Visaloom's agents, for one server that already runs Traefik.
+# The open model behind Visavara's agents, for one server that already runs Traefik.
 # It only adds containers, is capped at 4 processor cores and 4 GB, and gives way to other work.
 # Set AI_KEY and AI_HOST in the project's environment. The site needs the same key as LOCAL_AI_KEY.
 services:

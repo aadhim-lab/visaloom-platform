@@ -21,6 +21,7 @@ const use = (...c) => ({ stop_reason: 'tool_use', content: c.map(([name, input],
 let base, server, jobs, db, config;
 before(async () => {
   await new Promise(r => fake.listen(0, r));
+  process.env.DEMO_SHARED = '0'; // a private sample company for each test
   process.env.LOCAL_AI_KEY = 'k'; process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${fake.address().port}`;
   delete process.env.ANTHROPIC_API_KEY;
   db = await import('../src/db.js');
@@ -54,21 +55,21 @@ const finish = async (c, p) => {
 
 test('everything but sign-in needs a session, and other sites cannot write', async () => {
   const c = client();
-  for (const p of ['/state', '/profile', '/runs/x', '/apps/VL-1041/slots']) assert.equal((await c(p)).status, 401);
+  for (const p of ['/state', '/profile', '/runs/x', '/apps/VV-1041/slots']) assert.equal((await c(p)).status, 401);
   assert.equal((await c('/auth/enter', { role: 'admin' }, { 'sec-fetch-site': 'cross-site' })).status, 403);
   assert.equal((await c('/auth/enter', { role: '__proto__' })).status, 422);
 });
 test('each role sees only its own rows', async () => {
   const c = client(), codes = async () => (await c('/state')).body.apps.map(a => a.code);
-  await as(c, 'employee'); assert.deepEqual((await codes()).sort(), ['VL-1036', 'VL-1041']);
-  await as(c, 'manager'); assert.ok(!(await codes()).includes('VL-1036'), 'personal trips stay private');
-  await as(c, 'coordinator'); assert.ok(!(await codes()).includes('VL-1036'));
+  await as(c, 'employee'); assert.deepEqual((await codes()).sort(), ['VV-1036', 'VV-1041']);
+  await as(c, 'manager'); assert.ok(!(await codes()).includes('VV-1036'), 'personal trips stay private');
+  await as(c, 'coordinator'); assert.ok(!(await codes()).includes('VV-1036'));
   await as(c, 'admin'); assert.equal((await codes()).length, 11);
 });
 test('one workspace cannot reach another', async () => {
   const a = client(), b = client();
   await as(a, 'admin'); await as(b, 'admin');
-  const { run } = (await a('/apps/VL-1041/agent', {})).body;
+  const { run } = (await a('/apps/VV-1041/agent', {})).body;
   assert.equal((await b(`/runs/${run}`)).status, 404);
   await finish(a, Promise.resolve({ status: 200, body: { run } }));
   const p = (await a('/state')).body.proposals[0];
@@ -77,25 +78,25 @@ test('one workspace cannot reach another', async () => {
 test('roles cannot act outside their powers', async () => {
   const c = client(); await as(c, 'employee');
   const no = async (p, b) => { const s = (await c(p, b)).status; assert.ok([403, 404, 422].includes(s), `${p} gave ${s}`); };
-  await no('/apps/VL-1041/status', { status: 'Documents in order' }); await no('/apps/VL-1041/docs/photo/verify', { on: true });
-  await no('/apps/VL-1042/decide', { ok: true }); await no('/apps/VL-1041/delete', {}); await no('/apps/VL-1041/agent', {}); await no('/settings', { slot: 'auto' }); await no('/profile?user=1'); await no('/report', { question: 'all trips' });
-  await as(c, 'manager'); await no('/apps/VL-1043/decide', { ok: true });
-  await as(c, 'coordinator'); assert.equal((await c('/apps/VL-1041/delete', {})).status, 422, 'approved trips cannot be deleted');
+  await no('/apps/VV-1041/status', { status: 'Documents in order' }); await no('/apps/VV-1041/docs/photo/verify', { on: true });
+  await no('/apps/VV-1042/decide', { ok: true }); await no('/apps/VV-1041/delete', {}); await no('/apps/VV-1041/agent', {}); await no('/settings', { slot: 'auto' }); await no('/profile?user=1'); await no('/report', { question: 'all trips' });
+  await as(c, 'manager'); await no('/apps/VV-1043/decide', { ok: true });
+  await as(c, 'coordinator'); assert.equal((await c('/apps/VV-1041/delete', {})).status, 422, 'approved trips cannot be deleted');
 });
 test('unanswered requests escalate after 24 hours', async () => {
   const c = client(); await as(c, 'manager');
-  const get = async () => (await c('/state')).body.apps.find(a => a.code === 'VL-1042');
+  const get = async () => (await c('/state')).body.apps.find(a => a.code === 'VV-1042');
   assert.equal((await get()).approver_role, 'manager');
   await c('/clock', {}); assert.equal((await get()).approver_role, 'coordinator');
-  assert.equal((await c('/apps/VL-1042/decide', { ok: true })).status, 403);
+  assert.equal((await c('/apps/VV-1042/decide', { ok: true })).status, 403);
   await as(c, 'coordinator');
-  const two = await Promise.all([c('/apps/VL-1042/decide', { ok: true }), c('/apps/VL-1042/decide', { ok: false, note: 'No budget' })]);
+  const two = await Promise.all([c('/apps/VV-1042/decide', { ok: true }), c('/apps/VV-1042/decide', { ok: false, note: 'No budget' })]);
   assert.deepEqual(two.map(r => r.status).sort(), [200, 422], 'only one decision wins');
 });
 test('passport numbers are encrypted in the database', async () => {
   const c = client(); await as(c, 'employee');
-  await finish(c, c('/apps/VL-1041/letter', {}));
-  await finish(c, c('/apps/VL-1041/docs/passport/file', { image: jpg, media: 'image/jpeg', specimen: 'error' }));
+  await finish(c, c('/apps/VV-1041/letter', {}));
+  await finish(c, c('/apps/VV-1041/docs/passport/file', { image: jpg, media: 'image/jpeg', specimen: 'error' }));
   const p = (await c('/profile')).body.passport;
   assert.match(p, /^Z\d{7}$/);
   const dump = JSON.stringify([await db.q('SELECT * FROM users'), await db.q('SELECT * FROM applications'), await db.q('SELECT * FROM documents'), await db.q('SELECT * FROM events'), await db.q('SELECT * FROM emails'), await db.q('SELECT * FROM proposals'), await db.q('SELECT * FROM runs')]);
@@ -160,9 +161,9 @@ test('a group trip: each traveller sees only their own papers', async () => {
 });
 test('files are kept encrypted, open for the team, and never for a manager', async () => {
   const c = client(); await as(c, 'employee');
-  await finish(c, c('/apps/VL-1041/docs/photo/file', { image: png, media: 'image/png' }));
+  await finish(c, c('/apps/VV-1041/docs/photo/file', { image: png, media: 'image/png' }));
   const row = await db.one("SELECT data FROM files ORDER BY at DESC LIMIT 1"); assert.ok(!row.data.includes(Buffer.from('89504e47', 'hex')));
-  const get = async () => (await fetch(`${base}/apps/VL-1041/docs/photo/file`, { headers: { cookie: c.cookie() } }));
+  const get = async () => (await fetch(`${base}/apps/VV-1041/docs/photo/file`, { headers: { cookie: c.cookie() } }));
   let r = await get(); assert.equal(r.status, 200); assert.equal(Buffer.from(await r.arrayBuffer()).toString('base64'), png); assert.match(r.headers.get('content-security-policy'), /sandbox/);
   await as(c, 'manager'); assert.equal((await get()).status, 403); await as(c, 'coordinator'); assert.equal((await get()).status, 403);
   await as(c, 'admin'); assert.equal((await get()).status, 200);
@@ -173,7 +174,7 @@ test('papers from an earlier trip are used again, and only for the same person',
   const p = (await c('/profile')).body, mine = person('', { passport: p.passport, issue: p.issue, expiry: p.expiry, pan: p.pan, dob: p.dob });
   const { code } = (await c('/apps', trip({ country: 'JP', type: 'Personal', visa_type: 'Tourist', travellers: [{ ...mine, name: 'Ananya Rao' }] }))).body;
   const d = (await c('/state')).body.apps.find(a => a.code === code).documents;
-  assert.equal(d.find(x => x.key === 'passport').source, 'From VL-1036'); assert.ok(!d.find(x => x.key === 'ticket').supplied);
+  assert.equal(d.find(x => x.key === 'passport').source, 'From VV-1036'); assert.ok(!d.find(x => x.key === 'ticket').supplied);
   assert.ok(d.find(x => x.key === 'form').supplied, 'we prepare the form');
   await as(c, 'coordinator'); const kabir = (await c('/state')).body.people.find(x => x.name === 'Kabir Khan').id;
   const { code: other } = (await c('/apps', trip({ for_user: kabir, travellers: [mine] }))).body;
@@ -192,18 +193,18 @@ test('a manager can answer from the email, once, without signing in', async () =
 test('pickup, receipt, refusal, return and refund', async () => {
   const c = client(); await as(c, 'employee');
   const sunday = [...Array(14).keys()].map(i => day(i + 2)).find(x => new Date(x).getUTCDay() === 0), ok = [...Array(14).keys()].map(i => day(i + 2)).find(x => new Date(x).getUTCDay() === 3);
-  assert.equal((await c('/apps/VL-1041/pickup', { date: sunday, window: '9 to 12', address: '1 Sample Street' })).status, 422);
-  assert.equal((await c('/apps/VL-1041/pickup', { date: ok, window: '9 to 12', address: '1 Sample Street' })).status, 200);
-  assert.equal((await c('/apps/VL-1041/courier', { leg: 'pickup' })).status, 403);
+  assert.equal((await c('/apps/VV-1041/pickup', { date: sunday, window: '9 to 12', address: '1 Sample Street' })).status, 422);
+  assert.equal((await c('/apps/VV-1041/pickup', { date: ok, window: '9 to 12', address: '1 Sample Street' })).status, 200);
+  assert.equal((await c('/apps/VV-1041/courier', { leg: 'pickup' })).status, 403);
   assert.ok(!JSON.stringify(await db.q('SELECT courier FROM applications')).includes('1 Sample Street'));
-  await as(c, 'admin'); await c('/apps/VL-1041/courier', { leg: 'pickup' }); await c('/apps/VL-1041/courier', { leg: 'pickup' });
+  await as(c, 'admin'); await c('/apps/VV-1041/courier', { leg: 'pickup' }); await c('/apps/VV-1041/courier', { leg: 'pickup' });
   await as(c, 'employee'); let s = (await c('/state')).body;
   assert.ok(s.emails.some(m => /have arrived/.test(m.subject))); assert.ok(s.emails.some(m => m.channel === 'sms'));
-  await as(c, 'admin'); await c('/apps/VL-1038/status', { status: 'Collected from consulate' });
-  assert.equal((await c('/apps/VL-1038/status', { status: 'Visa rejected' })).status, 422, 'a refusal needs its reason');
-  assert.equal((await c('/apps/VL-1038/status', { status: 'Visa rejected', refusal: 'funds' })).status, 200);
-  for (let i = 0; i < 3; i++) assert.equal((await c('/apps/VL-1038/courier', { leg: 'delivery' })).status, 200);
-  assert.equal((await c('/state')).body.apps.find(a => a.code === 'VL-1038').visa_status, 'Passport delivered');
+  await as(c, 'admin'); await c('/apps/VV-1038/status', { status: 'Collected from consulate' });
+  assert.equal((await c('/apps/VV-1038/status', { status: 'Visa rejected' })).status, 422, 'a refusal needs its reason');
+  assert.equal((await c('/apps/VV-1038/status', { status: 'Visa rejected', refusal: 'funds' })).status, 200);
+  for (let i = 0; i < 3; i++) assert.equal((await c('/apps/VV-1038/courier', { leg: 'delivery' })).status, 200);
+  assert.equal((await c('/state')).body.apps.find(a => a.code === 'VV-1038').visa_status, 'Passport delivered');
   await as(c, 'employee');
   const { code } = (await c('/apps', trip({ country: 'SG', type: 'Personal', visa_type: 'Tourist', travellers: [person('9300', { name: 'Ananya Rao' })] }))).body;
   assert.equal((await c(`/apps/${code}/cancel`, { reason: '' })).status, 422); assert.equal((await c(`/apps/${code}/cancel`, { reason: 'Plans changed' })).status, 200);
@@ -217,18 +218,18 @@ test('people can see, and ask us to delete, what we hold', async () => {
   const { id } = (await c('/requests', { kind: 'deletion' })).body; assert.equal((await c('/requests', { kind: 'deletion' })).status, 422);
   assert.equal((await c(`/requests/${id}`, { reply: 'Done for you', erase: true })).status, 403);
   await as(c, 'admin'); assert.equal((await c(`/requests/${id}`, { reply: 'Done for you', erase: true })).status, 422, 'an open trip blocks it');
-  await c('/apps/VL-1041/cancel', { reason: 'Deleting my data' });
+  await c('/apps/VV-1041/cancel', { reason: 'Deleting my data' });
   assert.equal((await c(`/requests/${id}`, { reply: 'Done for you', erase: true })).status, 200);
   await as(c, 'employee'); const e = (await c('/my-data')).body; assert.equal(e.identity, null); assert.equal(e.applications.length, 0);
 });
 test('a travel agent applies for clients, on screen and by key', async () => {
   const c = client(); await as(c, 'agent');
-  assert.deepEqual((await c('/state')).body.apps.map(a => a.code), ['VL-1033']); assert.equal((await c('/people')).status, 403);
+  assert.deepEqual((await c('/state')).body.apps.map(a => a.code), ['VV-1033']); assert.equal((await c('/people')).status, 403);
   const { key } = (await c('/keys', { name: 'Our site' })).body, x = (p, b) => client()(p, b, { authorization: `Bearer ${key}` });
   assert.equal((await client()('/v1/countries')).status, 401); assert.equal((await x('/v1/countries')).body.length, 21);
   const l = (await x('/v1/requirements', { country: 'VN', type: 'Personal' })).body.documents.filter(d => d.required).map(d => d.key); assert.deepEqual(l, ['passport', 'photo']);
   const made = await x('/v1/applications', trip({ country: 'VN', visa_type: 'Tourist', travellers: [person('9400', { name: 'Omar Said' })] })); assert.equal(made.status, 201, JSON.stringify(made.body)); assert.equal(made.body.traveller, 'Omar Said');
-  assert.equal((await x('/v1/applications')).body.length, 2); assert.equal((await x('/v1/applications/VL-1041')).status, 404);
+  assert.equal((await x('/v1/applications')).body.length, 2); assert.equal((await x('/v1/applications/VV-1041')).status, 404);
   const k = (await c('/keys')).body[0]; await c(`/keys/${k.id}/remove`, {}); assert.equal((await x('/v1/countries')).status, 401);
 });
 test('online payment counts only with the provider signature', async () => {
@@ -249,34 +250,34 @@ const live = async fn => { process.env.ANTHROPIC_API_KEY = 'test'; seen.length =
 test('live document check compares what the model read', () => live(async () => {
   const c = client(); await as(c, 'employee');
   reply = () => text(JSON.stringify({ name: 'Ananya Rao', passport_number: 'Z9999999', expiry_date: '2031-04-11' }));
-  const r = await finish(c, c('/apps/VL-1041/docs/passport/file', { image: jpg, media: 'image/jpeg' }));
+  const r = await finish(c, c('/apps/VV-1041/docs/passport/file', { image: jpg, media: 'image/jpeg' }));
   assert.equal(r.mode, 'ai'); assert.match(r.result.text, /ends 9999/);
   assert.equal(seen[0].messages[0].content[0].source.media_type, 'image/jpeg');
   assert.equal(seen[0].output_config.format.type, 'json_schema');
-  assert.equal((await c('/apps/VL-1041/docs/passport/file', { image: jpg, media: 'application/pdf' })).status, 422, 'file type is checked');
+  assert.equal((await c('/apps/VV-1041/docs/passport/file', { image: jpg, media: 'application/pdf' })).status, 422, 'file type is checked');
 }));
-test('live copilot drafts but cannot submit', () => live(async () => {
+test('live copilot fills in the application but cannot submit', () => live(async () => {
   const c = client(); await as(c, 'employee');
   const d = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
-  reply = b => b.messages.length === 1 ? use(['my_profile', {}], ['prepare_draft', { country: 'FR', from_date: d(50), to_date: d(54), trip_type: 'Official', visa_type: 'Business', entry: 'Single', purpose: 'Pitch' }], ['submit_application', {}]) : text('Your draft is ready.');
+  reply = b => b.messages.length === 1 ? use(['my_cases', {}], ['fill_trip', { country: 'FR', from_date: d(50), to_date: d(54), trip_type: 'Official', visa_type: 'Business', entry: 'Single', purpose: 'Pitch' }], ['submit_application', {}]) : text('Your draft is ready.');
   const r = await finish(c, c('/copilot', { messages: [{ role: 'user', text: 'Paris please' }] }));
-  assert.equal(r.result.draft.country, 'FR'); assert.equal(r.result.text, 'Your draft is ready.');
+  assert.equal(r.result.ready.country, 'FR'); assert.match(r.result.text, /complete. Check it once and agree/);
   const results = seen[1].messages[2].content; assert.equal(results.length, 3); assert.equal(results[2].is_error, true);
   assert.equal((await c('/state')).body.apps.length, 2, 'nothing was submitted');
 }));
 test('live case agent cannot pass the human gate', () => live(async () => {
   const c = client(); await as(c, 'admin');
   reply = b => b.messages.length === 1 ? use(['suggest_status', { status: 'Submitted to consulate', reason: 'x' }], ['suggest_status', { status: 'Documents in order', reason: 'x' }], ['suggest_reminder', { message: 'Hello Ananya, please replace your travel insurance.' }]) : text('Reminder suggested.');
-  await finish(c, c('/apps/VL-1041/agent', {}));
+  await finish(c, c('/apps/VV-1041/agent', {}));
   const [a, b, m] = seen[1].messages[2].content;
   assert.ok(a.is_error && b.is_error && !m.is_error);
   const s = (await c('/state')).body; assert.equal(s.proposals.length, 1);
-  assert.equal(s.apps.find(x => x.code === 'VL-1041').visa_status, 'Data mismatch');
+  assert.equal(s.apps.find(x => x.code === 'VV-1041').visa_status, 'Data mismatch');
 }));
 test('when the AI is down the built-in rules finish the job', () => live(async () => {
   const c = client(); await as(c, 'employee');
   reply = () => ({ status: 500 });
-  const r = await finish(c, c('/apps/VL-1041/letter', {}));
+  const r = await finish(c, c('/apps/VV-1041/letter', {}));
   assert.equal(r.state, 'done'); assert.equal(r.mode, 'rules'); assert.match(r.result.text, /Ananya Rao/);
 }));
 test('switching role in an open demo never runs into the sign-in limit', async () => {
@@ -299,9 +300,9 @@ test('the last sign-in is shown', async () => {
 });
 test('every checklist document explains itself and new optional ones can be ticked', async () => {
   const c = client(); await as(c, 'employee');
-  const docs = async () => (await c('/state')).body.apps.find(a => a.code === 'VL-1041').documents;
+  const docs = async () => (await c('/state')).body.apps.find(a => a.code === 'VV-1041').documents;
   assert.ok((await docs()).every(d => d.note));
-  for (const k of ['address', 'deposits', 'aadhaar']) assert.equal((await c(`/apps/VL-1041/docs/${k}/tick`, { on: true })).status, 200);
+  for (const k of ['address', 'deposits', 'aadhaar']) assert.equal((await c(`/apps/VV-1041/docs/${k}/tick`, { on: true })).status, 200);
   assert.ok((await docs()).filter(d => ['address', 'deposits', 'aadhaar'].includes(d.key)).every(d => d.supplied && !d.required));
 });
 
@@ -310,20 +311,20 @@ const say = (c, text) => finish(c, c('/copilot', { messages: [{ role: 'user', te
 test('open model: exact rules answer first, and the model fills what they miss', () => local(async () => {
   const c = client(); await as(c, 'employee');
   let r = await say(c, 'Frankfurt, 12 to 18 March, supplier audit');
-  assert.equal(r.mode, 'rules'); assert.equal(r.result.draft.country, 'DE'); assert.equal(seen.length, 0, 'the model is not needed');
+  assert.equal(r.mode, 'rules'); assert.equal(r.result.ready.country, 'DE'); assert.equal(seen.length, 0, 'the model is not needed');
   reply = (b, auth) => { assert.equal(auth, 'Bearer k'); assert.ok(b.grammar); return 'trip|JP|02-03|02-09|work|Business'; };
   r = await say(c, 'off to the snow festival near Otaru on Feb 3rd and home by the 9th for a client');
-  assert.equal(r.mode, 'ai'); assert.equal(r.result.draft.country, 'JP'); assert.match(r.result.draft.from_date, /^20\d\d-02-03$/); assert.match(r.result.draft.to_date, /-02-09$/);
+  assert.equal(r.mode, 'ai'); assert.equal(r.result.trip.country, 'JP'); assert.match(r.result.trip.from_date, /^20\d\d-02-03$/); assert.match(r.result.trip.to_date, /-02-09$/);
   reply = () => 'trip|XX|05-03|05-08|work|Business';
   assert.match((await say(c, 'visiting Brazil in May 3 to 8')).result.text, /could not match/);
 }));
 test('open model: a document it reads is still compared by rules', () => local(async () => {
   const c = client(); await as(c, 'employee');
   reply = () => 'ANANYA RAO|Z0009999|2031-04-11';
-  const r = await finish(c, c('/apps/VL-1041/docs/passport/file', { image: jpg, media: 'image/jpeg' }));
+  const r = await finish(c, c('/apps/VV-1041/docs/passport/file', { image: jpg, media: 'image/jpeg' }));
   assert.equal(r.mode, 'ai'); assert.match(r.result.text, /Passport number/);
   const pdf = Buffer.concat([Buffer.from('%PDF-1.4'), Buffer.alloc(400, 7)]).toString('base64');
-  assert.equal((await finish(c, c('/apps/VL-1041/docs/bank/file', { image: pdf, media: 'application/pdf' }))).mode, 'rules');
+  assert.equal((await finish(c, c('/apps/VV-1041/docs/bank/file', { image: pdf, media: 'application/pdf' }))).mode, 'rules');
 }));
 test('open model: when it is down or answers nonsense, rules finish the job', () => local(async () => {
   const c = client(); await as(c, 'coordinator');
@@ -332,4 +333,86 @@ test('open model: when it is down or answers nonsense, rules finish the job', ()
     const r = await finish(c, c('/report', { question: 'anything odd in Japan' }));
     assert.equal(r.state, 'done'); assert.equal(r.result.filters.country, 'JP');
   }
+}));
+
+// The shared demo, the copilot that sends the application, and messages that really leave
+const shared = async fn => { config.sharedDemo = true; await db.q('DELETE FROM workspaces WHERE shared=1'); try { await fn(); } finally { config.sharedDemo = false; } };
+test('two devices in the demo see the same trips, history and people', () => shared(async () => {
+  const a = client(), b = client(); await Promise.all([as(a, 'employee'), as(b, 'employee')]);
+  assert.equal((await db.q('SELECT id FROM workspaces WHERE shared=1')).length, 1, 'two first visitors make one company');
+  const before = (await b('/pulse')).body; assert.equal(before.online[0].n, 2);
+  const { code } = (await a('/apps/auto', { trip: { country: 'DE', from_date: day(60), to_date: day(64), purpose: 'Client meeting' }, consent: true })).body;
+  const after = (await b('/pulse')).body; assert.ok(after.rev > before.rev, 'the other device hears about it');
+  const s = (await b('/state')).body; assert.ok(s.apps.some(x => x.code === code)); assert.ok(s.events.some(e => e.app_code === code)); assert.ok(s.live.some(e => e.app_code === code && e.open));
+  await as(b, 'manager'); assert.equal((await b(`/apps/${code}/decide`, { ok: true })).status, 200);
+  assert.equal((await a('/state')).body.apps.find(x => x.code === code).approval, 'Approved');
+  await as(a, 'employee'); assert.ok((await a('/state')).body.apps.some(x => x.code === code), 'it is still there after coming back');
+  assert.equal((await a('/reset', {})).status, 409, 'nobody sweeps it away while another device is in it');
+}));
+test('in the shared demo a file and what was read from it stay with one device', () => shared(async () => {
+  const a = client(), b = client(); await as(a, 'employee'); await as(b, 'employee');
+  await local(async () => {
+    reply = () => 'Real Person|2026-01-01|2026-01-02|100';
+    const { body } = await a('/apps/VV-1041/docs/insurance/file', { image: jpg, media: 'image/jpeg' }); let r;
+    do { await new Promise(x => setTimeout(x, 30)); r = (await a(`/runs/${body.run}`)).body; } while (r.state === 'running');
+    assert.equal(r.state, 'done'); assert.equal((await b(`/runs/${body.run}`)).status, 404);
+  });
+  assert.equal((await a('/apps/VV-1041/docs/insurance/file', undefined).catch(() => ({ status: 200 }))).status, 200);
+  const seenBy = async c => (await c('/state')).body.apps.find(x => x.code === 'VV-1041').documents.find(d => d.key === 'insurance');
+  assert.match(JSON.stringify(await seenBy(a)), /Real Person/); const other = await seenBy(b);
+  assert.doesNotMatch(JSON.stringify(other), /Real Person/); assert.equal(other.has_file, false); assert.ok(other.findings.length);
+  assert.equal((await b('/apps/VV-1041/docs/insurance/file')).status, 404);
+}));
+test('the sample people in the shared demo cannot be switched off or changed', () => shared(async () => {
+  const c = client(); await as(c, 'coordinator');
+  const p = (await c('/people')).body.people.find(x => x.role === 'manager');
+  assert.equal((await c(`/people/${p.id}/active`, { on: false })).status, 422); assert.equal((await c('/people', { ...p, name: 'Someone Else' })).status, 422);
+}));
+test('the copilot asks only for what it does not know, and sends only after agreement', async () => {
+  const c = client(); await as(c, 'employee');
+  const talk = async (text, trip) => (await finish(c, c('/copilot', { messages: [{ role: 'user', text }], trip }))).result;
+  let r = await talk('I need to go to Dubai'); assert.equal(r.ask.key, 'dates');
+  r = await talk(`${day(50)} to ${day(54)}`, r.trip); assert.equal(r.ask.key, 'purpose');
+  r = await talk('Client meeting', r.trip); assert.equal(r.ask.key, 'history'); assert.equal(r.trip.purpose, 'Client meeting');
+  r = await talk('Neither', r.trip); assert.equal(r.ready.country, 'AE'); assert.equal(r.ready.approver, 'Vikram Sethi');
+  assert.doesNotMatch(JSON.stringify(r), /Z000\d{4}/, 'no passport number goes to the chat');
+  assert.equal((await c('/apps/auto', { trip: r.trip })).status, 403, 'no agreement, no application');
+  const { code } = (await c('/apps/auto', { trip: r.trip, consent: true })).body;
+  assert.equal((await c(`/apps/${code}/finish`, {})).status, 422, 'the copilot cannot pass the manager');
+  const m = client(); await as(m, 'manager');
+  await as(c, 'manager'); await c(`/apps/${code}/decide`, { ok: true }); await as(c, 'employee');
+  const f = await finish(c, c(`/apps/${code}/finish`, {})); assert.ok(f.result.done, f.result.text);
+  const a = (await c('/state')).body.apps.find(x => x.code === code); assert.ok(a.checklist_at); assert.equal(a.visa_status, 'Pending', 'the visa team still checks');
+});
+test('the copilot applies for personal trips, for others and for clients, and never for outsiders', async () => {
+  const c = client(); await as(c, 'employee');
+  const talk = async (text, trip) => (await finish(c, c('/copilot', { messages: [{ role: 'user', text }], trip }))).result;
+  let r = await talk(`Holiday in Japan, ${day(60)} to ${day(66)}`); assert.equal(r.ready.type, 'Personal'); assert.equal(r.ready.approver, null);
+  assert.equal((await c('/copilot/plan', { trip: { ...r.trip, for_user: 1 } })).body.trip.for_user, 0, 'an employee cannot apply for others');
+  await as(c, 'coordinator'); r = await talk(`Send Divya to London ${day(60)} to ${day(63)} for a design review`); assert.equal(r.ready?.traveller, 'Divya Menon', JSON.stringify(r));
+  await as(c, 'agent'); r = await talk(`Singapore ${day(60)} to ${day(63)} holiday`); assert.equal(r.ask.key, 'client');
+  r = await talk('Farah Ali', r.trip); assert.equal(r.ready.traveller, 'Farah Ali');
+  await as(c, 'manager'); r = await talk('What is waiting for me?'); assert.equal(r.actions[0].a, 'approve');
+});
+test('someone who stops partway hears what is left, once', async () => {
+  const c = client(); await as(c, 'employee');
+  const count = async () => (await c('/state')).body.emails.filter(m => /has not moved for a day/.test(m.body)).length;
+  await c('/clock', {}); assert.equal(await count(), 1); await c('/clock', {}); assert.equal(await count(), 1, 'it does not nag');
+});
+test('demo emails leave only for a mailbox its owner has confirmed, and stop on request', () => shared(async () => {
+  const out = [], box = http.createServer(async (req, res) => { let s = ''; for await (const x of req) s += x; if (s) out.push({ url: req.url, auth: req.headers.authorization, ...JSON.parse(s) }); res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ data: { mailboxes: [{ resourceId: 'ACx', address: 'a@b.example' }] } })); });
+  await new Promise(r => box.listen(0, r)); Object.assign(config.mail, { key: 'mk', api: `http://127.0.0.1:${box.address().port}` });
+  const { deliver } = await import('../src/follow.js');
+  try {
+    const m = client(), e = client(); await as(m, 'manager'); await as(e, 'employee');
+    assert.equal((await m('/follow', { email: 'Visitor@Example.com' })).status, 200);
+    assert.equal(out[0].url, '/mailboxes/ACx/send'); assert.equal(out[0].auth, 'Bearer mk'); assert.deepEqual(out[0].to, ['visitor@example.com']);
+    const apply = () => e('/apps/auto', { trip: { country: 'DE', from_date: day(60), to_date: day(64), purpose: 'Client meeting' }, consent: true });
+    await apply(); await deliver(); assert.equal(out.length, 1, 'nothing before the code');
+    assert.equal((await m('/follow/confirm', { code: '000000' })).status, 422);
+    assert.equal((await m('/follow/confirm', { code: out[0].text.match(/\d{6}/)[0] })).status, 200);
+    await apply(); await deliver(); await deliver(); assert.equal(out.length, 2, 'one email, once');
+    const token = out[1].text.match(/#decide-(\S+)/)[1]; assert.equal((await client()(`/link/${token}`, { ok: true })).status, 200, 'the link in the real email approves the trip');
+    await m('/follow/stop', {}); await apply(); await deliver(); assert.equal(out.length, 2);
+  } finally { config.mail.key = ''; config.mail.api = ''; box.close(); box.closeAllConnections(); }
 }));

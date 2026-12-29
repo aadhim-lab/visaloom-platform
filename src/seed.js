@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { q, tx } from './db.js';
+import { one, pool, q, tx } from './db.js';
 import { seal, sha, shortCode } from './crypto.js';
 import { addDays, compare, documentsFor, iso, specimen } from './rules.js';
 
-export const DEFAULT_SETTINGS = { remind: 'ask', slot: 'ask', status: 'ask' };
+export const DEFAULT_SETTINGS = { remind: 'ask', slot: 'ask', status: 'ask', nudge: 'auto' };
 
 /** A real company starts empty: the person who registers is its travel coordinator, and a sample visa desk works the cases. */
 async function companyWorkspace({ company, domain, name, email, pass }) {
@@ -13,19 +13,38 @@ async function companyWorkspace({ company, domain, name, email, pass }) {
     await q('INSERT INTO companies (ws, name, domains, join_code, created_at) VALUES (?,?,?,?,?)', [ws, company, domain, shortCode(), now], c);
     const add = (role, n, e, title, co) => q('INSERT INTO users (ws, role, name, email, title, company) VALUES (?,?,?,?,?,?)', [ws, role, n, e, title, co], c);
     const id = (await add('coordinator', name, email, 'Travel coordinator', company)).insertId;
-    await add('admin', 'Visa desk', 'visa.desk@example.com', 'Visa operations', 'Visaloom');
+    await add('admin', 'Visa desk', 'visa.desk@example.com', 'Visa operations', 'Visavara');
     await q('UPDATE workspaces SET owner_id=? WHERE id=?', [id, ws], c);
     await q('INSERT INTO accounts (email_hash, ws, user_id, pass_hash, created_at) VALUES (?,?,?,?,?)', [sha(email), ws, id, pass, now], c);
     return { ws, user: id };
   });
 }
 
-/** Every visitor gets a private workspace with fictional people, so demos never collide. */
-export async function createWorkspace(own) {
+/** The people a visitor can be. Nobody can switch them off or change them in the shared demo. */
+export const ROLES = { employee: 'ananya.rao@example.com', manager: 'vikram.sethi@example.com', coordinator: 'meera.nair@example.com', admin: 'arjun.das@example.com', agent: 'priya.shah@example.com' };
+
+/** The one sample company that everybody who tries the demo works in. The lock stops two first visitors from making two. */
+export async function sharedDemo(fresh) {
+  const find = () => one('SELECT id AS ws FROM workspaces WHERE shared=1 ORDER BY created_at DESC LIMIT 1');
+  const now = !fresh && await find();
+  if (now) return now;
+  const c = await pool.getConnection();
+  try {
+    await q("SELECT GET_LOCK('vv_demo', 15)", [], c);
+    const old = await find();
+    if (old && !fresh) return old;
+    const made = await createWorkspace(null, true);
+    if (old) await q('DELETE FROM workspaces WHERE shared=1 AND id<>?', [made.ws]);
+    return made;
+  } finally { await q("SELECT RELEASE_LOCK('vv_demo')", [], c); c.release(); }
+}
+
+/** A sample company with fictional people and trips. */
+export async function createWorkspace(own, shared) {
   if (own) return companyWorkspace(own);
   const ws = randomUUID(), now = Date.now(), today = iso(now), H = 36e5;
   await tx(async c => {
-    await q('INSERT INTO workspaces (id, created_at, settings, seen_at) VALUES (?,?,?,?)', [ws, now, JSON.stringify(DEFAULT_SETTINGS), now], c);
+    await q('INSERT INTO workspaces (id, created_at, settings, seen_at, shared) VALUES (?,?,?,?,?)', [ws, now, JSON.stringify(DEFAULT_SETTINGS), now, shared ? 1 : 0], c);
     for (const n of ['Meridian Works Ltd', 'Meridian Mobility Ltd']) await q('INSERT INTO companies (ws, name, domains, join_code, created_at) VALUES (?,?,?,?,?)', [ws, n, 'example.com', shortCode(), now], c);
     const ids = {};
     const user = async (key, role, name, title, dept, bu, cc, n, mgr) => {
@@ -36,7 +55,7 @@ export async function createWorkspace(own) {
     };
     await user('vikram', 'manager', 'Vikram Sethi', 'General manager', 'Procurement', 'Industrial', 'CC-210', 1);
     await user('meera', 'coordinator', 'Meera Nair', 'Travel coordinator', 'Administration', 'Corporate', 'CC-100', 2);
-    await user('arjun', 'admin', 'Arjun Das', 'Visa operations', 'Visaloom', 'Visaloom', 'CC-000', 3);
+    await user('arjun', 'admin', 'Arjun Das', 'Visa operations', 'Visavara', 'Visavara', 'CC-000', 3);
     await user('ananya', 'employee', 'Ananya Rao', 'Senior buyer', 'Procurement', 'Industrial', 'CC-210', 4, 'vikram');
     await user('kabir', 'employee', 'Kabir Khan', 'Quality lead', 'Quality', 'Industrial', 'CC-215', 5, 'vikram');
     await user('divya', 'employee', 'Divya Menon', 'Design engineer', 'Engineering', 'Mobility', 'CC-330', 6, 'vikram');
@@ -65,17 +84,17 @@ export async function createWorkspace(own) {
       if (official && a.approval !== 'Pending') await q('INSERT INTO events (ws, app_code, actor, is_agent, text, at) VALUES (?,?,?,?,?,?)', [ws, code, 'Vikram Sethi', 0, a.approval === 'Rejected' ? `Rejected the trip: ${a.note}` : 'Approved the trip', created + 3 * H], c);
       if (a.status && a.status !== 'Pending') await q('INSERT INTO events (ws, app_code, actor, is_agent, text, at) VALUES (?,?,?,?,?,?)', [ws, code, a.status === 'Data mismatch' ? 'Document checker' : 'Arjun Das', a.status === 'Data mismatch' ? 1 : 0, `Status set to ${a.status}`, created + 24 * H], c);
     };
-    await add('VL-1034', 'rohit', { hours: 900, country: 'CA', from: 20, len: 9, purpose: 'Dealer visit', approval: 'Rejected', note: 'Meeting moved online.' });
-    await add('VL-1035', 'divya', { hours: 1100, country: 'AE', from: -20, len: 4, purpose: 'Site survey', docs: 'all', verified: 1, submitted: 1, slot: -34, status: 'Passport delivered', outcome: 'Approved' });
-    await add('VL-1036', 'ananya', { hours: 1300, type: 'Personal', visa: 'Tourist', country: 'JP', from: -12, len: 8, purpose: 'Holiday', docs: 'all', verified: 1, submitted: 1, slot: -40, status: 'Passport delivered', outcome: 'Approved' });
-    await add('VL-1037', 'kabir', { hours: 800, country: 'FR', from: 9, len: 4, purpose: 'Supplier review', docs: 'all', verified: 1, submitted: 1, slot: -20, status: 'Visa rejected', outcome: 'Rejected', refusal: 'purpose' });
-    await add('VL-1038', 'rohit', { hours: 500, country: 'US', from: 38, len: 10, purpose: 'Trade show', visa: 'Conference', entry: 'Multiple', docs: 'all', verified: 1, submitted: 1, slot: -3, status: 'Submitted to consulate' });
-    await add('VL-1039', 'divya', { hours: 220, country: 'JP', from: 30, len: 6, purpose: 'Design workshop', docs: 'all', verified: 1, submitted: 1, status: 'Documents in order' });
-    await add('VL-1040', 'rohit', { hours: 120, country: 'NL', from: 44, len: 5, purpose: 'Client pitch', also: ['divya'], docs: 'all', submitted: 1 });
-    await add('VL-1041', 'ananya', { hours: 70, country: 'DE', from: 36, len: 6, purpose: 'Supplier audit', docs: ['photo', 'company', 'invite', 'payslips', 'itr', 'ticket'], bad: ['insurance'], status: 'Data mismatch' });
-    await add('VL-1042', 'kabir', { hours: 19, country: 'GB', from: 33, len: 5, purpose: 'Quality audit at the Leeds plant', approval: 'Pending' });
-    await add('VL-1043', 'divya', { hours: 30, country: 'SG', from: 21, len: 4, purpose: 'Regional design review', approval: 'Pending' });
-    await add('VL-1033', 'priya', { hours: 60, type: 'Personal', visa: 'Tourist', client: 'Farah Ali', country: 'VN', from: 25, len: 7, purpose: 'Holiday', docs: ['passport'] });
+    await add('VV-1034', 'rohit', { hours: 900, country: 'CA', from: 20, len: 9, purpose: 'Dealer visit', approval: 'Rejected', note: 'Meeting moved online.' });
+    await add('VV-1035', 'divya', { hours: 1100, country: 'AE', from: -20, len: 4, purpose: 'Site survey', docs: 'all', verified: 1, submitted: 1, slot: -34, status: 'Passport delivered', outcome: 'Approved' });
+    await add('VV-1036', 'ananya', { hours: 1300, type: 'Personal', visa: 'Tourist', country: 'JP', from: -12, len: 8, purpose: 'Holiday', docs: 'all', verified: 1, submitted: 1, slot: -40, status: 'Passport delivered', outcome: 'Approved' });
+    await add('VV-1037', 'kabir', { hours: 800, country: 'FR', from: 9, len: 4, purpose: 'Supplier review', docs: 'all', verified: 1, submitted: 1, slot: -20, status: 'Visa rejected', outcome: 'Rejected', refusal: 'purpose' });
+    await add('VV-1038', 'rohit', { hours: 500, country: 'US', from: 38, len: 10, purpose: 'Trade show', visa: 'Conference', entry: 'Multiple', docs: 'all', verified: 1, submitted: 1, slot: -3, status: 'Submitted to consulate' });
+    await add('VV-1039', 'divya', { hours: 220, country: 'JP', from: 30, len: 6, purpose: 'Design workshop', docs: 'all', verified: 1, submitted: 1, status: 'Documents in order' });
+    await add('VV-1040', 'rohit', { hours: 120, country: 'NL', from: 44, len: 5, purpose: 'Client pitch', also: ['divya'], docs: 'all', submitted: 1 });
+    await add('VV-1041', 'ananya', { hours: 70, country: 'DE', from: 36, len: 6, purpose: 'Supplier audit', docs: ['photo', 'company', 'invite', 'payslips', 'itr', 'ticket'], bad: ['insurance'], status: 'Data mismatch' });
+    await add('VV-1042', 'kabir', { hours: 19, country: 'GB', from: 33, len: 5, purpose: 'Quality audit at the Leeds plant', approval: 'Pending' });
+    await add('VV-1043', 'divya', { hours: 30, country: 'SG', from: 21, len: 4, purpose: 'Regional design review', approval: 'Pending' });
+    await add('VV-1033', 'priya', { hours: 60, type: 'Personal', visa: 'Tourist', client: 'Farah Ali', country: 'VN', from: 25, len: 7, purpose: 'Holiday', docs: ['passport'] });
   });
   return { ws };
 }

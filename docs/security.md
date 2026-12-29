@@ -14,7 +14,8 @@
 - Strict content security policy, rate limits, parameterised SQL, cross-site write protection.
 - Every change is written to the case activity record, with agent actions marked.
 - Consent and the version of the privacy notice are recorded with each application. A parent or guardian must agree for anyone under 18.
-- Each demo visitor gets an isolated workspace, deleted after 7 days.
+- Demo visitors share one sample company, renewed every 7 days. A file added there, and what was read from it, is shown only to the device that added it and is deleted within a day. The sample people cannot be switched off, and visitors are told to use made-up details.
+- Demo messages leave the site only to an address whose owner confirmed it with a code, at most 30 in 24 hours. The address is stored encrypted.
 - Text from documents and applications is treated as data in every prompt. Agent actions that matter wait for a person.
 
 ## Needed before real customers

@@ -1,8 +1,8 @@
 {
-  "name": "visaloom-platform",
+  "name": "visavara-platform",
   "version": "0.1.0",
   "private": true,
-  "description": "Corporate visa platform with supervised AI agents",
+  "description": "Corporate visa platform with supervised assistants",
   "type": "module",
   "main": "server.js",
   "engines": {

@@ -8,7 +8,7 @@ export async function paymentLink({ code, amount, name, email, reference }) {
   const r = await fetch(`${url}/v1/payment_links`, {
     method: 'POST', signal: AbortSignal.timeout(15000),
     headers: { 'content-type': 'application/json', authorization: `Basic ${Buffer.from(`${id}:${secret}`).toString('base64')}` },
-    body: JSON.stringify({ amount: amount * 100, currency: 'INR', reference_id: reference, description: `Visaloom ${code}`, customer: { name, email }, notify: { email: false, sms: false }, callback_url: `${config.siteUrl}/api/pay/return`, callback_method: 'get' }),
+    body: JSON.stringify({ amount: amount * 100, currency: 'INR', reference_id: reference, description: `Visavara ${code}`, customer: { name, email }, notify: { email: false, sms: false }, callback_url: `${config.siteUrl}/api/pay/return`, callback_method: 'get' }),
   });
   if (!r.ok) throw new Error(`The payment provider refused the request (${r.status})`);
   const d = await r.json();

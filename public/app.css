@@ -38,7 +38,7 @@ button{cursor:pointer}
 .me{margin-top:auto;padding:16px 10px 0;font-size:14px;color:#b9cfe4}
 .face{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--pink);color:#3a0216;font-weight:800;margin-bottom:8px}
 .me b{display:block;color:#fff;font-size:16px}
-.me label{display:block;margin-top:12px}.me select{width:100%;min-height:44px;background:var(--deep);color:#fff;border:1px solid #ffffff40;border-radius:10px;padding:6px 8px;margin-top:4px}
+.me label{display:block;margin-top:12px}.me select{width:100%;min-height:44px;background-color:var(--deep);color:#fff;border:1px solid #ffffff40;border-radius:10px;padding:6px 8px;margin-top:4px}
 .me button{display:flex;gap:10px;align-items:center;background:none;border:0;color:#fff;padding:12px 0 6px;min-height:44px}.me button:hover span{text-decoration:underline}
 .tabs{display:none}
 .sheet{display:grid;gap:4px}.sheet a,.sheet button{display:flex;gap:14px;align-items:center;min-height:52px;padding:0 12px;border-radius:8px;border:0;background:none;color:var(--ink);text-decoration:none;font-weight:600;text-align:left}.sheet [aria-current]{background:var(--tint)}
@@ -101,7 +101,7 @@ section{margin-bottom:34px}section>h2,.sh{margin-bottom:12px}
 section.chat{margin-bottom:34px}.chat{background:var(--bg);border:1px solid var(--line);border-radius:18px;box-shadow:var(--up);display:flex;flex-direction:column;overflow:hidden}
 .chat header{display:flex;gap:10px;align-items:center;padding:16px 16px 4px}.spark{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:var(--pink);color:#3a0216}
 .ask .b{padding:0;width:52px;flex:none}
-.log{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px;max-height:440px;min-height:170px;overflow:auto}
+.log{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px;max-height:600px;min-height:170px;overflow:auto}
 .msg{max-width:88%;padding:9px 14px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--tint)}
 .msg.u{align-self:end;background:var(--btn);color:#fff}
 .ask{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line)}.ask input{flex:1}
@@ -223,3 +223,16 @@ textarea.sheet{width:100%;border:0;background:#fff;color:#0a2540;font:inherit;li
 @media(max-width:640px){.stack td:has(>span:empty){display:none}}
 @media(min-width:821px){.rail{scrollbar-width:thin;scrollbar-color:#3d5b7c transparent}}
 @media(min-width:1121px) and (max-height:920px){.side a{min-height:36px;padding-top:4px;padding-bottom:4px}.side{gap:1px}.rail{padding-top:16px;padding-bottom:12px}.me .face{display:none}}
+/* live demo, copilot answers and the guide */
+.feed .trace{max-height:340px;overflow:auto;padding-right:8px}.feed>.s{margin-top:14px}.crowd{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:14px;font-size:14px;color:var(--soft)}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ok);margin-right:7px}
+.tipline{margin-top:10px;padding:10px 14px;border-radius:12px;background:var(--warnbg);color:var(--warn);font-size:15px}
+.chat header>div{flex:1}.chat .row{padding:0}.chips.in{padding:0}.log .chips{flex-wrap:wrap;overflow:visible}.log{scroll-behavior:smooth}.log>*{flex:none}
+.qbox{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.qbox .f{flex:1 1 140px}.qbox .b{flex:none}
+.ready{border:1px solid var(--line);border-radius:16px;overflow:hidden}.ready .pic{position:relative;height:92px;isolation:isolate}.ready .pic .art{position:absolute;inset:0;z-index:-1}.ready .pic b{position:absolute;inset:auto 0 0;padding:24px 16px 10px;color:#fff;font-size:19px;background:linear-gradient(#061a2f00,#061a2fd9)}.ready .facts{margin:14px 16px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px 16px}.ready .s,.ready .row{margin:0 16px 14px}
+.resume{display:flex;flex-wrap:wrap;gap:14px;align-items:center}.resume .row{margin:0}.resume .w{flex:1 1 220px}.note .ln{font-size:inherit;min-height:24px}
+#guide{position:fixed;right:24px;bottom:24px;z-index:8;width:min(380px,calc(100vw - 32px));background:var(--bg);border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 50px -12px #061a2f80;padding:18px;opacity:0;transform:translateY(12px);pointer-events:none;visibility:hidden;transition:opacity .2s,transform .2s,visibility .2s}
+#guide.on{opacity:1;transform:none;pointer-events:auto;visibility:visible}#guide .gh{display:flex;gap:12px;align-items:center;padding-right:34px;font-size:17px;line-height:1.25}#guide .spark{width:38px;height:38px;flex:none;border-radius:12px}#guide p{margin:10px 0 14px}#guide .shut{position:absolute;right:8px;top:8px;width:44px;height:44px;border:0;background:none;font-size:26px;line-height:1;color:var(--soft);border-radius:12px}
+@media(max-width:820px){#guide{right:16px;bottom:calc(76px + env(safe-area-inset-bottom))}}@media print{#guide{display:none}}
+/* One arrow of our own, because Safari paints its own box over a coloured drop-down. */
+select{appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-size:6px 6px,6px 6px;background-position:right 17px top 52%,right 11px top 52%;background-repeat:no-repeat;padding-right:32px}
+.me select{background-color:var(--deep);background-image:linear-gradient(45deg,transparent 50%,#fff 50%),linear-gradient(135deg,#fff 50%,transparent 50%);padding-right:30px}select option{color:var(--ink);background:var(--bg)}

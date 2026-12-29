@@ -89,6 +89,21 @@ const migrations = [
     `UPDATE workspaces SET seen_at=created_at WHERE seen_at=0`,
     `DROP TABLE IF EXISTS otps`,
   ],
+  [
+    `ALTER TABLE workspaces ADD rev BIGINT NOT NULL DEFAULT 0, ADD shared TINYINT NOT NULL DEFAULT 0`,
+    `ALTER TABLE sessions ADD seen_at BIGINT NOT NULL DEFAULT 0, ADD dev CHAR(64) NULL, ADD device VARCHAR(10) NOT NULL DEFAULT 'laptop'`,
+    `ALTER TABLE files ADD dev CHAR(64) NULL`,
+    `ALTER TABLE runs ADD dev CHAR(64) NULL`,
+    // The product changed its name, so application numbers now start with VV.
+    `UPDATE applications SET code=REPLACE(code,'VL-','VV-') WHERE code LIKE 'VL-%'`,
+    ...['events', 'emails', 'proposals', 'runs'].map(t => `UPDATE ${t} SET app_code=REPLACE(app_code,'VL-','VV-') WHERE app_code LIKE 'VL-%'`),
+    `UPDATE events SET text=REPLACE(text,'VL-','VV-') WHERE text LIKE '%VL-%'`,
+    `UPDATE emails SET subject=REPLACE(subject,'VL-','VV-'), body=REPLACE(REPLACE(body,'VL-','VV-'),'Visaloom','Visavara') WHERE subject LIKE '%VL-%' OR body LIKE '%VL-%' OR body LIKE '%Visaloom%'`,
+    `UPDATE documents SET checked_by='IntelliAadhi' WHERE checked_by='Live AI'`,
+    `UPDATE documents SET source=REPLACE(source,'VL-','VV-') WHERE source LIKE '%VL-%'`,
+    `CREATE TABLE followers (dev CHAR(64) PRIMARY KEY, ws CHAR(36) NOT NULL, user_id BIGINT NOT NULL, email_enc TEXT NOT NULL, code_hash CHAR(64) NOT NULL, tries INT NOT NULL DEFAULT 0, ok TINYINT NOT NULL DEFAULT 0,
+      sent INT NOT NULL DEFAULT 0, last_id BIGINT NOT NULL DEFAULT 0, expires_at BIGINT NOT NULL, FOREIGN KEY (ws) REFERENCES workspaces(id) ON DELETE CASCADE)`,
+  ],
 ];
 
 export async function migrate() {

@@ -1,6 +1,6 @@
-# Visaloom
+# Visavara
 
-A corporate visa platform with supervised AI agents. Employees request visas, managers approve trips, a travel coordinator handles escalations, and a visa team runs each case until the passport is back.
+A corporate visa platform with supervised assistants. Employees request visas, managers approve trips, a travel coordinator handles escalations, and a visa team runs each case until the passport is back.
 
 This is a proof of concept. People, fees, appointments and couriers are samples. Email and online payment are built and stay simulated until you add your own accounts.
 
@@ -12,6 +12,8 @@ This is a proof of concept. People, fees, appointments and couriers are samples.
 | Personal trips | Up to 4 adults, 4 children and 4 infants, fee breakdown with GST, online or offline payment, refunds |
 | Documents | 21 countries. The list holds only what that country asks for that trip and that traveller, says who prepares each paper, and reuses papers already held. Files are stored encrypted |
 | Cases | Ordered statuses with conditions, appointments, courier steps, refusal advice, activity record |
+| Demo | Everyone who tries it works in one shared sample company, so a change on one device shows on the others within seconds. An added file, and what was read from it, stays with the device that added it. Starts fresh once a week |
+| Help | After 40 quiet seconds, or two failed tries, the page checks itself, says what is missing and offers to do it. A trip left for a day gets one reminder |
 | Accounts | Demo roles, or a lasting company account with people, join codes, roles and cost codes |
 | Reports | Filters, plain-English questions, Excel-ready CSV export |
 | Travel agents | Apply for clients on screen or through the API at `/api/v1` |
@@ -26,26 +28,30 @@ This is a proof of concept. People, fees, appointments and couriers are samples.
 
 | Setting | Effect |
 | --- | --- |
-| `SMTP_URL`, `MAIL_FROM` | Sends real email for company accounts. Demo workspaces never send |
+| `MAIL_API_KEY`, `MAIL_API_MAILBOX` | Sends real email through a Hostinger mailbox. In the demo a visitor confirms their own address with a code first, and only that address gets the messages |
+| `SMTP_URL`, `MAIL_FROM` | The same through any other mail server |
+| `DEMO_SHARED=0` | Gives every demo visitor a private company instead of the shared one |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Payment links for personal trips. Without them payment is simulated |
 | `HELPLINE`, `GRIEVANCE_NAME`, `GRIEVANCE_CONTACT`, `BANK_DETAILS` | Replace the "to be added" labels on screen and on invoices |
 | `SITE_URL` | Address used in email links |
 
-SMS, WhatsApp, courier, insurance, eSIM, forex and consulate calendars have no provider yet and are marked as simulated.
+Text and WhatsApp messages open ready to send on the user's own phone. Sending them automatically needs a provider. Courier, insurance, eSIM, forex and consulate calendars have no provider yet and are marked as simulated.
 
-## The agents
+## The assistants
 
-| Agent | Does | Cannot do |
+On screen they carry the name IntelliAadhi. The privacy notice says that documents are read automatically.
+
+| Assistant | Does | Cannot do |
 | --- | --- | --- |
-| Trip copilot | Turns a sentence into a draft, answers status and checklist questions | Submit an application |
+| Trip copilot | Asks only for what it does not know, fills in and checks the application, sends it after one agreement, then completes the checklist | Send without that agreement, or approve a trip |
 | Document checker | Reads a file and extracts fields. Plain code compares them with the application | Verify a document |
-| Case agent | Suggests reminders, appointments and the next status | Approve trips, submit to a consulate or record a decision |
+| Case assistant | Suggests reminders, appointments and the next status | Approve trips, submit to a consulate or record a decision |
 | Letter writer, approval brief, report assistant | Draft text or filters from case facts | Change anything |
-| Escalation agent | Moves approvals unanswered for 24 hours. A timer, no AI | |
+| Follow-up assistant, escalation timer | Reminds after a day without progress, moves approvals unanswered for 24 hours | Decide anything |
 
 Exact rules answer first. What they miss goes to one of these, and every screen says which one answered:
 
-| Setting | Agents run on |
+| Setting | The assistants run on |
 | --- | --- |
 | `ANTHROPIC_API_KEY` | Claude, through the Messages API with a tool loop in `src/ai.js`. The default model, Claude Opus 5.6, requires 30-day data retention at Anthropic |
 | `LOCAL_AI_URL` and `LOCAL_AI_KEY` | A small open model on your own server (`src/local.js`, set up with `deploy/ai-server.yml`). It reads trip messages, report questions and document pictures. Letters, briefs and case suggestions stay on built-in rules, because a small model gets facts wrong there |
@@ -63,6 +69,14 @@ node --env-file=.env server.js
 
 Tables are created on first start. Run the tests against a separate, empty database with `DB_NAME=visaloom_test npm test`.
 
+### Test the whole journey
+
+`e2e/flow.mjs` plays one trip from a sentence to the returned passport on two devices at once, a computer and a phone, then opens every page of every role. It drives real browsers and needs only their WebDriver programs.
+
+```bash
+URL=http://localhost:3000 node e2e/flow.mjs chrome firefox webkit
+```
+
 ## Layout
 
 ```
@@ -72,12 +86,15 @@ src/rules.js       business rules: documents, fees, readiness, status order
 src/service.js     permissions and every change to a case
 src/account.js     accounts, companies, people, privacy requests, API keys
 src/mail.js, src/pay.js   email and payment links
-src/agents.js      the agents and their tools
+src/agents.js      the assistants and their tools
+src/concierge.js   the copilot's questions, checks and submission
+src/follow.js      demo messages to a confirmed address
 src/ai.js          Claude calls and the daily limit
 src/local.js       the open model on your own server
 src/app.js         HTTP routes, sign-in, limits
-src/seed.js        the sample workspace each visitor gets
+src/seed.js        the sample company
 public/            the interface, no build step
+e2e/               the whole journey in real browsers
 deploy/            the open model's server definition
 ```
 

@@ -2,7 +2,7 @@ import { config } from './src/config.js';
 import { migrate, pool } from './src/db.js';
 import { createApp, startJobs } from './src/app.js';
 
-const server = createApp().listen(config.port, () => console.log(`Visaloom listening on ${config.port}`));
+const server = createApp().listen(config.port, () => console.log(`Visavara listening on ${config.port}`));
 // The database can come up after the app does, so keep trying instead of exiting.
 (async function ready(wait = 1000) {
   try {

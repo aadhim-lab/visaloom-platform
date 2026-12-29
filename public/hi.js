@@ -1,7 +1,7 @@
 // Hindi for the screens a traveller, a manager or a travel agent uses. A native speaker must review it before launch.
 const TEXT = `
 Every business visa, from request to passport in hand|हर बिज़नेस वीज़ा, अनुरोध से लेकर हाथ में पासपोर्ट तक
-AI agents read documents, chase what is missing and find appointments.|AI एजेंट दस्तावेज़ पढ़ते हैं, जो कमी है उसे पूरा करवाते हैं और अपॉइंटमेंट ढूँढते हैं।
+IntelliAadhi reads documents, chases what is missing and finds appointments.|IntelliAadhi दस्तावेज़ पढ़ता है, जो कमी है उसे पूरा करवाता है और अपॉइंटमेंट ढूँढता है।
 Your people approve every decision that matters.|हर ज़रूरी फ़ैसला आपके लोग मंज़ूर करते हैं।
 Try the demo|डेमो देखें
 Sign in|साइन इन
@@ -17,7 +17,7 @@ Approves trips for the team.|टीम की यात्राएँ मंज
 Travel coordinator|ट्रैवल कोऑर्डिनेटर
 Manages people, group trips, escalations and reports.|लोग, समूह यात्राएँ, आगे भेजे गए अनुरोध और रिपोर्ट सँभालते हैं।
 Visa operations|वीज़ा टीम
-Runs cases and supervises the AI agents.|केस चलाते हैं और AI एजेंटों की निगरानी करते हैं।
+Runs cases and supervises the assistants.|केस चलाते हैं और सहायकों की निगरानी करते हैं।
 Travel agent|ट्रैवल एजेंट
 Applies for the clients of a travel agency.|ट्रैवल एजेंसी के ग्राहकों के लिए आवेदन करते हैं।
 Watch the one-minute tour|एक मिनट का टूर देखें
@@ -29,7 +29,7 @@ Password|पासवर्ड
 Forgot it?|भूल गए?
 Your travel coordinator can give you a new invitation code.|आपके ट्रैवल कोऑर्डिनेटर नया निमंत्रण कोड दे सकते हैं।
 Use it under Join your company.|उसे "अपनी कंपनी से जुड़ें" में डालें।
-Only people whose company uses Visaloom can register.|सिर्फ़ वही लोग रजिस्टर कर सकते हैं जिनकी कंपनी Visaloom इस्तेमाल करती है।
+Only people whose company uses Visavara can register.|सिर्फ़ वही लोग रजिस्टर कर सकते हैं जिनकी कंपनी Visavara इस्तेमाल करती है।
 Your travel coordinator has the code.|कोड आपके ट्रैवल कोऑर्डिनेटर के पास है।
 Company or invitation code|कंपनी या निमंत्रण कोड
 Your name|आपका नाम
@@ -70,7 +70,7 @@ You, and the person who applied for you|आप, और जिसने आपक
 Our visa team|हमारी वीज़ा टीम
 Your manager and travel coordinator see the trip, not your passport number or files|आपके मैनेजर और ट्रैवल कोऑर्डिनेटर यात्रा देखते हैं, पासपोर्ट नंबर या फ़ाइलें नहीं
 The visa centre and the consulate of the country you chose|आपके चुने देश का वीज़ा केंद्र और वाणिज्य दूतावास
-Our AI runs on our own server. It reads a document, and does not keep or learn from it|हमारा AI हमारे अपने सर्वर पर चलता है। वह दस्तावेज़ पढ़ता है, पर उसे रखता नहीं और उससे सीखता नहीं
+IntelliAadhi reads documents automatically, on our own server. It does not keep them or learn from them|IntelliAadhi हमारे अपने सर्वर पर दस्तावेज़ अपने आप पढ़ता है। वह उन्हें न रखता है, न उनसे सीखता है
 How long we keep it|हम इसे कब तक रखते हैं
 Applications and logs stay for as long as the law asks, then go|आवेदन और लॉग कानून के अनुसार ज़रूरी समय तक रहते हैं, फिर हटा दिए जाते हैं
 The sample company is deleted after 7 days|नमूना कंपनी 7 दिन बाद हटा दी जाती है
@@ -106,7 +106,7 @@ Sample data only.|सिर्फ़ नमूना डेटा।
 Trial version.|परीक्षण संस्करण।
 Do not enter real passport details yet.|अभी असली पासपोर्ट की जानकारी न डालें।
 First sign-in|पहला साइन इन
-Live AI off, using built-in rules|लाइव AI बंद है, बने-बनाए नियम चालू हैं
+IntelliAadhi basic mode|IntelliAadhi सामान्य मोड
 Your next trip is|आपकी अगली यात्रा है
 File ready|फ़ाइल तैयार
 Days left|दिन बाकी
@@ -280,8 +280,8 @@ Use a correct sample|सही नमूना लें
 Use one with a mistake|गलती वाला नमूना लें
 Or choose a file: JPG, PNG, WebP or PDF, under 3 MB|या फ़ाइल चुनें: JPG, PNG, WebP या PDF, 3 MB से कम
 This is a trial, so do not use a real passport.|यह परीक्षण है, इसलिए असली पासपोर्ट न डालें।
-Live AI is off for this document, so a person checks it.|इस दस्तावेज़ के लिए लाइव AI बंद है, इसलिए इसे व्यक्ति जाँचते हैं।
-Pictures are read by an AI model on our own server.|तस्वीरें हमारे अपने सर्वर पर AI मॉडल पढ़ता है।
+IntelliAadhi basic mode is on for this document, so a person checks it.|इस दस्तावेज़ के लिए IntelliAadhi सामान्य मोड में है, इसलिए इसे व्यक्ति जाँचते हैं।
+Pictures are read automatically by IntelliAadhi on our own server.|तस्वीरें हमारे अपने सर्वर पर IntelliAadhi अपने आप पढ़ता है।
 PDF files are checked by a person.|PDF फ़ाइलें व्यक्ति जाँचते हैं।
 We store the file encrypted for the visa team.|हम फ़ाइल को वीज़ा टीम के लिए एन्क्रिप्ट करके रखते हैं।
 Check this document|यह दस्तावेज़ जाँचें
@@ -525,23 +525,189 @@ Tripura|त्रिपुरा
 Uttar Pradesh|उत्तर प्रदेश
 Uttarakhand|उत्तराखंड
 West Bengal|पश्चिम बंगाल
+IntelliAadhi Connected|IntelliAadhi से जुड़ा है
+Everyone who tries the demo works in the same sample company.|डेमो देखने वाले सभी लोग एक ही नमूना कंपनी में काम करते हैं।
+Open it on two devices and watch each change appear on both.|इसे दो डिवाइस पर खोलें और हर बदलाव दोनों पर देखें।
+Please use made-up details only.|कृपया सिर्फ़ काल्पनिक जानकारी डालें।
+Other visitors can see what you enter.|आप जो लिखेंगे वह दूसरे लोग देख सकते हैं।
+Shared demo|साझा डेमो
+Not sure where to start?|कहाँ से शुरू करें, पता नहीं?
+Start as the employee and ask for a trip in one sentence.|कर्मचारी के रूप में शुरू करें और एक वाक्य में यात्रा बताएँ।
+Then switch to the manager and approve it.|फिर मैनेजर बनकर उसे मंज़ूर करें।
+Start as the employee|कर्मचारी के रूप में शुरू करें
+Need a hand?|मदद चाहिए?
+You need a company code or a personal invitation from your travel coordinator.|आपको कंपनी कोड या ट्रैवल कोऑर्डिनेटर का निमंत्रण चाहिए।
+Without one, try the demo first.|वह न हो तो पहले डेमो देखें।
+You can also try the demo first.|आप पहले डेमो भी देख सकते हैं।
+Sign in with your work email.|अपने ऑफ़िस ईमेल से साइन इन करें।
+No account yet? Try the demo, it needs no password.|खाता नहीं है? डेमो देखें, पासवर्ड नहीं चाहिए।
+The demo company is shared by everyone who tries it and starts fresh about once a week.|डेमो कंपनी सबके लिए साझा है और लगभग हर हफ़्ते नए सिरे से शुरू होती है।
+Files added there are deleted within a day or so|वहाँ जोड़ी गई फ़ाइलें लगभग एक दिन में हटा दी जाती हैं
+Stuck? Check for me|अटक गए? मेरे लिए जाँचें
+Tell me where and when.|मुझे बताएँ कहाँ और कब जाना है।
+Ask what is waiting for you, or tell me about a trip.|पूछें कि आपके लिए क्या बाकी है, या यात्रा बताएँ।
+I fill in the application, check it and send it once you agree.|मैं आवेदन भरता हूँ, जाँचता हूँ और आपकी सहमति मिलते ही भेज देता हूँ।
+After that I help with the papers and tell you what comes next.|उसके बाद मैं काग़ज़ों में मदद करता हूँ और बताता हूँ कि आगे क्या होगा।
+From|कब से
+Until|कब तक
+Entries|प्रवेश
+Happening now|अभी क्या हो रहा है
+You are the only one here now|अभी यहाँ सिर्फ़ आप हैं
+on a computer|कंप्यूटर पर
+on a phone|फ़ोन पर
+on a tablet|टैबलेट पर
+Submitted the document checklist|दस्तावेज़ों की चेकलिस्ट जमा की
+matches the application|आवेदन से मेल खाता है
+Used 3 documents again from an earlier trip|पिछली यात्रा के 3 दस्तावेज़ फिर इस्तेमाल किए
+Everyone who opens the demo works in this one sample company, so a change on one device shows on all of them.|डेमो खोलने वाले सभी लोग इसी नमूना कंपनी में काम करते हैं, इसलिए एक डिवाइस का बदलाव सब पर दिखता है।
+It starts fresh once a week.|यह हर हफ़्ते नए सिरे से शुरू होता है।
+Do the rest for me|बाकी काम मेरे लिए कर दें
+Submit it for me|मेरे लिए जमा कर दें
+Every paper is there.|सारे काग़ज़ आ गए हैं।
+Submit the checklist and the visa team takes over.|चेकलिस्ट जमा करें, आगे वीज़ा टीम सँभालेगी।
+Add the next paper|अगला काग़ज़ जोड़ें
+Open the case|केस खोलें
+Open the form|फ़ॉर्म खोलें
+Open the form instead|इसके बजाय फ़ॉर्म खोलें
+Answered from the standard rules|मानक नियमों से जवाब दिया गया
+Leaving|जाने की तारीख
+Coming back|लौटने की तारीख
+Use these dates|यही तारीखें रखें
+Use this|यही रखें
+Use this person|यही व्यक्ति रखें
+What is the reason for the trip?|यात्रा का कारण क्या है?
+Which state do you live in?|आप किस राज्य में रहते हैं?
+Which country are you going to?|आप किस देश जा रहे हैं?
+Client meeting|ग्राहक से मुलाक़ात
+Supplier audit|सप्लायर का ऑडिट
+Training|प्रशिक्षण
+Site visit|साइट का दौरा
+Holiday|छुट्टी
+Check it once and agree, and I send it.|एक बार देख लें और सहमति दें, फिर मैं भेज देता हूँ।
+Dates|तारीखें
+Reason|कारण
+Visa|वीज़ा
+single entry|एक बार प्रवेश
+multiple entry|कई बार प्रवेश
+double entry|दो बार प्रवेश
+work trip|काम की यात्रा
+personal trip|निजी यात्रा
+Lives in|निवास
+Updates to|सूचना यहाँ जाएगी
+Papers|काग़ज़
+Visa cost, about|वीज़ा का ख़र्च, लगभग
+You pay|आप देंगे
+File by|कब तक जमा करें
+By pressing the button you agree that passport and travel data may be processed for this visa.|बटन दबाकर आप सहमति देते हैं कि इस वीज़ा के लिए पासपोर्ट और यात्रा की जानकारी इस्तेमाल की जा सकती है।
+We pass it to the visa centre and the consulate, and to nobody else.|हम इसे सिर्फ़ वीज़ा केंद्र और दूतावास को देते हैं, किसी और को नहीं।
+Agree and submit|सहमत हूँ, जमा करें
+Change something|कुछ बदलें
+Noted your answer|आपका जवाब लिख लिया
+Filled in the application|आवेदन भर दिया
+Checked dates, passport and papers|तारीखें, पासपोर्ट और काग़ज़ जाँचे
+Checked applications|आवेदन देखे
+Looked up visa rules|वीज़ा नियम देखे
+Looked at the checklist|चेकलिस्ट देखी
+Marked as a paper copy|काग़ज़ी कॉपी के रूप में दर्ज
+Submitted the checklist|चेकलिस्ट जमा की
+Doing the rest for you|बाकी काम आपके लिए हो रहा है
+Your application is ready|आपका आवेदन तैयार है
+Check the summary. If it is right, press Agree and submit and I send it.|सारांश देख लें। सही हो तो "सहमत हूँ, जमा करें" दबाएँ, मैं भेज दूँगा।
+You agreed, and I sent the application.|आपने सहमति दी और मैंने आवेदन भेज दिया।
+One answer and I can go on|एक जवाब दें, फिर मैं आगे बढ़ूँ
+Shall I do the papers next?|क्या अब मैं काग़ज़ों का काम करूँ?
+We prepare the visa application form.|वीज़ा आवेदन फ़ॉर्म हम बनाते हैं।
+This step is complete|यह चरण पूरा है
+Everything on this page is filled in.|इस पेज पर सब भरा है।
+Go on to the next step, or let the copilot finish the application.|अगले चरण पर जाएँ, या बाकी आवेदन कोपायलट से पूरा करवाएँ।
+One tick to go|बस एक टिक बाकी है
+Everything is ready. Press Submit application.|सब तैयार है। आवेदन जमा करें दबाएँ।
+Tick the box that you agree to the use of your travel data, then submit.|यात्रा की जानकारी के इस्तेमाल की सहमति पर टिक करें, फिर जमा करें।
+Rather just say it?|बोलकर बताना आसान लगेगा?
+Tell the copilot where and when, and it fills in this whole form for you.|कोपायलट को बताएँ कहाँ और कब, वह पूरा फ़ॉर्म भर देगा।
+Ask the copilot|कोपायलट से पूछें
+Show me what is missing|दिखाएँ क्या बाकी है
+Fill in what you know|जो पता है वह भर दें
+Show me|दिखाएँ
+Let the copilot finish|कोपायलट से पूरा करवाएँ
+Nothing is blocked|कुछ अटका नहीं है
+I checked, and nothing waits for you here.|मैंने जाँचा, यहाँ आपके लिए कुछ बाकी नहीं है।
+What would you like to do?|आप क्या करना चाहेंगे?
+You get a message when it moves.|आगे बढ़ते ही आपको संदेश मिलेगा।
+After 24 hours it goes to the travel coordinator by itself.|24 घंटे बाद यह अपने आप ट्रैवल कोऑर्डिनेटर के पास चला जाता है।
+Would a short summary help?|क्या छोटा सारांश चाहिए?
+Go to approvals|मंज़ूरी पेज पर जाएँ
+The most urgent first.|सबसे ज़रूरी पहले।
+The decision is yours.|फ़ैसला आपका है।
+Reject with a reason|कारण देकर अस्वीकार करें
+What is waiting for me?|मेरे लिए क्या बाकी है?
+What is left for me to do?|मुझे क्या करना बाकी है?
+Every message the platform writes appears here at once, on every device.|हर संदेश यहाँ तुरंत, हर डिवाइस पर दिखता है।
+You can also have them delivered.|आप इन्हें अपने पास भी मँगा सकते हैं।
+Get these messages for real|ये संदेश सच में पाएँ
+Email is not connected yet.|ईमेल अभी जुड़ा नहीं है।
+Text and WhatsApp messages below open on your own phone.|नीचे के SMS और WhatsApp संदेश आपके अपने फ़ोन पर खुलते हैं।
+Send it from my phone|मेरे फ़ोन से भेजें
+Use WhatsApp|WhatsApp से भेजें
+Answered|जवाब दिया गया
+Answer:|जवाब:
+text message|SMS संदेश
+trip approved|यात्रा मंज़ूर
+application received|आवेदन मिला
+we have received your documents|आपके दस्तावेज़ मिल गए
+trip cancelled|यात्रा रद्द
+refund sent|रकम वापस भेजी गई
+invoice|बिल
+Where are you going?|आप कहाँ जा रहे हैं?
+Which client is travelling?|कौन सा ग्राहक यात्रा कर रहा है?
+Which of these is true?|इनमें से क्या सही है?
+Which mobile number should get the updates?|जानकारी किस मोबाइल नंबर पर भेजें?
+Which gender is printed on the passport?|पासपोर्ट पर कौन सा लिंग छपा है?
+And the marital status? The consulate form asks for it.|और वैवाहिक स्थिति? दूतावास का फ़ॉर्म यह पूछता है।
+Which postal address should we use?|कौन सा डाक पता इस्तेमाल करें?
+Fine, I have cleared that. Where are you going next, and when?|ठीक है, मैंने वह हटा दिया। अब कहाँ और कब जाना है?
+I help with visas for work and personal trips.|मैं काम और निजी यात्राओं के वीज़ा में मदद करता हूँ।
+Tell me where and when, and I fill in and send the application.|बताएँ कहाँ और कब, मैं आवेदन भरकर भेज दूँगा।
+There is nothing for you to do now.|अभी आपको कुछ नहीं करना है।
+We tell you when it moves.|आगे बढ़ते ही हम बताएँगे।
+the country|देश
+the date of travel|जाने की तारीख
+the date of return|लौटने की तारीख
+the state|राज्य
+the passport number|पासपोर्ट नंबर
+the travel history question|पिछली यात्राओं का सवाल
+the mobile number|मोबाइल नंबर
+the date of birth|जन्म तिथि
+the name|नाम
+the PAN|PAN
 `;
 const D = new Map(TEXT.trim().split('\n').map(l => l.split('|')));
 const P = [
+  [/^copy to (\S+@\S+)$/, 'कॉपी $1 को'], [/^Applied for an? (.+) visa to (.+)\.$/, '$2 के $1 वीज़ा के लिए आवेदन किया।'], [/^notice version (\S+)\.,$/, 'सूचना संस्करण $1,'],
+  [/^One question for (.+), because it shortens your document list\.$/, '$1 के लिए एक सवाल, इससे आपकी दस्तावेज़ सूची छोटी होती है।'], [/^(VV-\d+) is approved\. Your document checklist is open\.$/, '$1 मंज़ूर है। आपकी दस्तावेज़ चेकलिस्ट खुली है।'],
+  [/^File by (.+)\.$/, '$1 तक जमा करें।'], [/^Your application number is (\S+)\.$/, 'आपका आवेदन नंबर $1 है।'], [/^I have asked (.+) to approve the trip, and I carry on with the papers as soon as they do\.$/, 'मैंने $1 से मंज़ूरी माँगी है। मंज़ूरी मिलते ही मैं काग़ज़ों पर काम शुरू करता हूँ।'], [/^(\d+) devices in this demo now$/, 'अभी इस डेमो में $1 डिवाइस'],
+  [/^I checked this page\. (\d+) things? (?:is|are) missing$/, 'मैंने यह पेज जाँचा। $1 चीज़ें बाकी हैं'], [/^I checked (VV-\d+)\. (\d+) things? (?:is|are) in the way$/, 'मैंने $1 जाँचा। $2 चीज़ें रोक रही हैं'], [/^I checked this page\.$/, 'मैंने यह पेज जाँचा।'], [/^(\d+) things? (?:is|are) missing$/, '$1 चीज़ें बाकी हैं'], [/^I checked (VV-\d+)\.$/, 'मैंने $1 जाँचा।'], [/^(\d+) things? (?:is|are) in the way$/, '$1 चीज़ें रोक रही हैं'], [/^(VV-\d+) is complete$/, '$1 पूरा है'],
+  [/^(?:Missing|Still missing): (.+) and ([^,]+)\.$/, 'बाकी है: $1 और $2।'], [/^(?:Missing|Still missing): (.+)\.$/, 'बाकी है: $1।'], [/^To fix: (.+)\.$/, 'ठीक करें: $1।'], [/^Still needed: (.+) and (.+)\.$/, 'अभी चाहिए: $1 और $2।'], [/^Still needed: (.+)\.$/, 'अभी चाहिए: $1।'],
+  [/^When do you leave for (.+), and when do you return\?$/, '$1 कब जाना है और कब लौटना है?'], [/^The application for (.+) is complete\.$/, '$1 का आवेदन पूरा है।'], [/^Ending (\d+)$/, 'आख़िरी अंक $1'], [/^Mobile ending (\d+)$/, 'मोबाइल, आख़िरी अंक $1'], [/^passport ending (\d+)$/, 'पासपोर्ट के आख़िरी अंक $1'], [/^You bring (\d+)$/, 'आप $1 लाएँगे'], [/^(\d+) papers to bring$/, '$1 काग़ज़ लाने हैं'], [/^(\d+) we prepare$/, '$1 हम बनाएँगे'], [/^file by (.+)$/, '$1 तक जमा करें'],
+  [/^By pressing the button you agree that passport and travel data(?:, with the traveller's permission,)? may be processed for this visa, and you pay (₹[\d,]+)( \(simulated, no money moves\)| on the next page)?\.$/, 'बटन दबाकर आप सहमति देते हैं कि इस वीज़ा के लिए पासपोर्ट और यात्रा की जानकारी इस्तेमाल की जा सकती है, और $1 का भुगतान करते हैं$2।'], [/^By pressing the button you agree that passport and travel data, with the traveller's permission, may be processed for this visa\.$/, 'बटन दबाकर आप यात्री की अनुमति से सहमति देते हैं कि इस वीज़ा के लिए पासपोर्ट और यात्रा की जानकारी इस्तेमाल की जा सकती है।'], [/^ \(simulated, no money moves\)$/, ' (नमूना, असली पैसा नहीं कटता)'], [/^ on the next page$/, ' (अगले पेज पर)'],
+  [/^(.+) approved (VV-\d+)\.$/, '$1 ने $2 मंज़ूर किया।'], [/^Finish (VV-\d+)$/, '$1 पूरा करें'], [/^Apply for (.+)$/, '$1 के लिए आवेदन'], [/^Done\.$/, 'हो गया।'], [/^(VV-\d+) is with the visa team(, with sample papers in place of yours)?\.$/, '$1 वीज़ा टीम के पास है।'], [/^They check every document by hand, and you get a message when it moves\.$/, 'वे हर दस्तावेज़ हाथ से जाँचते हैं, और आगे बढ़ते ही आपको संदेश मिलेगा।'],
+  [/^(.+) takes about (\d+) days\.$/, '$1 में लगभग $2 दिन लगते हैं।'], [/^You need: (.+)\.$/, 'चाहिए: $1।'], [/^Sample cost (INR \S+) including our fee\.$/, 'नमूना ख़र्च $1, हमारे शुल्क सहित।'], [/^(\d+) you can open$/, '$1 आप खोल सकते हैं'], [/^(\d+) waiting for you$/, '$1 आपके लिए बाकी'], [/^(\d+) things? waits? for you\.$/, 'आपके लिए $1 काम बाकी हैं।'], [/^(VV-\d+) to (.+) is approved and at (\d+) of 100\.$/, '$1, $2: मंज़ूर, 100 में से $3 तैयार।'],
+  [/^(.+) asks to go to (.+) from (.+) to (.+)\.$/, '$1 $2 जाना चाहते हैं, $3 से $4 तक।'], [/^Reason: (.+)\.$/, 'कारण: $1।'], [/^Visa cost is about (INR \S+), and there are (\d+) days in hand to file\.$/, 'वीज़ा का ख़र्च लगभग $1 है और जमा करने को $2 दिन हैं।'], [/^(.+) is waiting for you$/, '$1 आपके इंतज़ार में हैं'], [/^(\d+) days are left to file\.$/, 'जमा करने को $1 दिन बचे हैं।'], [/^(VV-\d+) waits for (.+) to approve\.$/, '$1 को $2 की मंज़ूरी चाहिए।'], [/^(VV-\d+) is at "(.+)"\.$/, '$1 अभी "$2" पर है।'],
+  [/^Added: (.+) \(sample\)(,?)$/, 'जोड़ा: $1 (नमूना)$2'], [/^Added: (.+?)(,?)$/, 'जोड़ा: $1$2'], [/^(.+): matches the application(,?)$/, '$1: आवेदन से मेल खाता है$2'], [/^Used (\d+) documents again from an earlier trip(,?)$/, 'पिछली यात्रा के $1 दस्तावेज़ फिर इस्तेमाल किए$2'], [/^(Submitted the document checklist|Approved the trip|Submitted for approval),$/, '$1,'], [/^To (\S+@\S+), copy to (\S+@\S+)$/, '$1 को, कॉपी $2 को'], [/^To (\S+@\S+)$/, '$1 को'], [/^To mobile ending (\d+)$/, 'मोबाइल $1 को'], [/^(VV-\d+): (.+)$/, '$1: $2'], [/^(\d+) days left$/, '$1 दिन बाकी'], [/^(\d+) missing$/, '$1 बाकी'], [/^(\d+) to fix$/, '$1 ठीक करने हैं'],
   [/^Hello, (.+)$/, 'नमस्ते, $1'], [/^Version (.+)\.$/, 'संस्करण $1।'], [/^For (\S+@\S+)$/, '$1 के लिए'], [/^for each of the (\d+) travellers$/, '$1 यात्रियों में से हर एक का'], [/^for ([A-Z].*)$/, '$1 के लिए'],
   [/^Files are deleted (\d+) days after a case closes$/, 'केस बंद होने के $1 दिन बाद फ़ाइलें हटा दी जाती हैं'], [/^Files are stored encrypted for the visa team and deleted (\d+) days after the case closes\.$/, 'फ़ाइलें वीज़ा टीम के लिए एन्क्रिप्ट रहती हैं और केस बंद होने के $1 दिन बाद हटती हैं।'],
-  [/^Live AI on$/, 'लाइव AI चालू'], [/^Last sign-in (.+)$/, 'पिछला साइन इन $1'], [/^(\d+ \S+ \d{4}) to (\d+ \S+ \d{4})(\.?)$/, '$1 से $2$3'], [/^like (VL-\d+)\.$/, 'जैसे $1।'], [/^Applied for a (\S+) visa to (.+) and (\d+) more\.$/, '$2 के $1 वीज़ा के लिए $3 और यात्री के साथ आवेदन किया।'], [/^notice version (.+)\.$/, 'सूचना संस्करण $1।'], [/^Cancelled the trip: (.+)$/, 'यात्रा रद्द की: $1'], [/^(\d+) of (\d+)$/, '$2 में से $1'], [/^(\d+) of (\d+) ready$/, '$2 में से $1 तैयार'],
-  [/^File by (.+)$/, '$1 तक जमा करें'], [/^Open (VL-\d+)$/, '$1 खोलें'], [/^Fix (\d+) mismatch(?:es)? in your documents$/, 'दस्तावेज़ों की $1 गड़बड़ी ठीक करें'], [/^Add (\d+) missing documents?$/, '$1 बाकी दस्तावेज़ जोड़ें'], [/^Step (\d+) of (\d+): (.+)$/, 'चरण $1 / $2: $3'], [/^Next: (.+)$/, 'आगे: $1'],
+  [/^Last sign-in (.+)$/, 'पिछला साइन इन $1'], [/^(\d+ \S+ \d{4}) to (\d+ \S+ \d{4})(\.?)$/, '$1 से $2$3'], [/^like (VV-\d+)\.$/, 'जैसे $1।'], [/^Applied for a (\S+) visa to (.+) and (\d+) more\.$/, '$2 के $1 वीज़ा के लिए $3 और यात्री के साथ आवेदन किया।'], [/^notice version (.+)\.$/, 'सूचना संस्करण $1।'], [/^Cancelled the trip: (.+)$/, 'यात्रा रद्द की: $1'], [/^(\d+) of (\d+)$/, '$2 में से $1'], [/^(\d+) of (\d+) ready$/, '$2 में से $1 तैयार'],
+  [/^File by (.+)$/, '$1 तक जमा करें'], [/^Open (VV-\d+)$/, '$1 खोलें'], [/^Fix (\d+) mismatch(?:es)? in your documents$/, 'दस्तावेज़ों की $1 गड़बड़ी ठीक करें'], [/^Add (\d+) missing documents?$/, '$1 बाकी दस्तावेज़ जोड़ें'], [/^Step (\d+) of (\d+): (.+)$/, 'चरण $1 / $2: $3'], [/^Next: (.+)$/, 'आगे: $1'],
   [/^File (\d+) of 100 ready$/, 'फ़ाइल 100 में से $1 तैयार'], [/^What do I need for (.+)\?$/, '$1 के लिए क्या चाहिए?'], [/^What is wrong with (.+)\?$/, '$1 में क्या गड़बड़ है?'], [/^Sort by (.+)$/, 'क्रम: $1'], [/^(.+), A to Z$/, '$1, A से Z'], [/^(.+), Z to A$/, '$1, Z से A'], [/^(.+), oldest first$/, '$1, पुराने पहले'], [/^(.+), newest first$/, '$1, नए पहले'], [/^(.+), low to high$/, '$1, कम से ज़्यादा'], [/^(.+), high to low$/, '$1, ज़्यादा से कम'],
   [/^(Official|Personal) trip$/, '$1 यात्रा'], [/^Your company gives (\d+)$/, 'आपकी कंपनी $1 दे'], [/^the host gives (\d+)$/i, 'मेज़बान $1 दे'], [/^we prepare (\d+)\.?$/i, 'हम $1 बनाएँगे।'], [/^You bring (\d+) papers?\.$/, 'आपको $1 काग़ज़ लाने हैं।'],
   [/^One scan of the photo page\.$/, 'फ़ोटो वाले पेज का एक स्कैन।'], [/^The passport must stay valid for (\d+) months after you return and have two blank pages\.$/, 'पासपोर्ट लौटने के बाद $1 महीने वैध हो और दो पेज खाली हों।'], [/^Sample, read by built-in rules$/, 'नमूना, नियमों से पढ़ा गया'],
   [/^Cover ends (.+), before the return date (.+)\.$/, 'बीमा $1 को ख़त्म होता है, लौटने की तारीख $2 से पहले।'], [/^Cover is EUR (\S+)\.$/, 'बीमा EUR $1 का है।'], [/^Schengen visas need at least EUR (\S+)\.$/, 'शेंगेन वीज़ा के लिए कम से कम EUR $1 चाहिए।'],
   [/^Your own account, last (\d+) months, stamped by the bank\.$/, 'आपका अपना खाता, पिछले $1 महीने, बैंक की मुहर के साथ।'], [/^Only if the consulate asks \((\d+)\)$/, 'सिर्फ़ अगर दूतावास माँगे ($1)'], [/^(\d+) days? to file$/, 'जमा करने को $1 दिन'], [/^(\d+) days? in hand$/, '$1 दिन हाथ में'], [/^(\d+) to fix$/, '$1 ठीक करें'], [/^(\d+) hours? left$/, '$1 घंटे बाकी'],
-  [/^Passport valid (\d+) months after return$/, 'लौटने के बाद पासपोर्ट $1 महीने वैध'], [/^Expires (.+)$/i, '$1 तक वैध'], [/^Fees, (.+)$/, 'शुल्क, $1'], [/^Status set to (.+)$/, 'स्थिति: $1'], [/^Applied for a (.+) visa$/, '$1 वीज़ा के लिए आवेदन किया'], [/^Cancel (VL-\d+)\?$/, '$1 रद्द करें?'],
+  [/^Passport valid (\d+) months after return$/, 'लौटने के बाद पासपोर्ट $1 महीने वैध'], [/^Expires (.+)$/i, '$1 तक वैध'], [/^Fees, (.+)$/, 'शुल्क, $1'], [/^Status set to (.+)$/, 'स्थिति: $1'], [/^Applied for a (.+) visa$/, '$1 वीज़ा के लिए आवेदन किया'], [/^Cancel (VV-\d+)\?$/, '$1 रद्द करें?'],
   [/^Show all (\d+) countries$/, 'सभी $1 देश दिखाएँ'], [/^(The )?(.+) takes about (\d+) days, so file by (.+)\.$/, '$2 में लगभग $3 दिन लगते हैं, इसलिए $4 तक जमा करें।'], [/^Read on (.+)\.$/, '$1 को पढ़ा गया।'], [/^Rules from (.+)\.$/, 'नियम यहाँ से: $1।'], [/^Taken from (.+)\.$/, 'स्रोत: $1।'],
   [/^These are the only papers this trip to (.+) needs\.$/, '$1 की इस यात्रा के लिए सिर्फ़ यही काग़ज़ चाहिए।'], [/^(\d+) by (\d+) mm, white background, no older than (\d+) months\.$/, '$1 x $2 मिमी, सफ़ेद बैकग्राउंड, $3 महीने से पुरानी नहीं।'], [/^Cover for the whole stay, at least EUR (\S+)\.$/, 'पूरी यात्रा का बीमा, कम से कम EUR $1।'], [/^The last (\d+) years, with the acknowledgement page\.$/, 'पिछले $1 साल का, पावती पेज के साथ।'],
   [/^(₹\S+) for each traveller$/, 'हर यात्री के लिए $1'], [/^Adult (\d+)$/, 'वयस्क $1'], [/^Child (\d+)$/, 'बच्चा $1'], [/^Infant (\d+)$/, 'शिशु $1'], [/^Your application number is (.+)$/, 'आपका आवेदन नंबर $1 है'], [/^You get back (.+)\.$/, 'आपको $1 वापस मिलेंगे।'], [/^Refund of (.+)$/, '$1 का रिफ़ंड'], [/^Cancelled (\d.+)$/, '$1 को रद्द'],
-  [/^Approve or reject (.+)'s trip$/, '$1 की यात्रा मंज़ूर या अस्वीकार करें'], [/^(.+)'s trip to$/, '$1 की यात्रा:'], [/^Where (VL-\d+) stands$/, '$1 कहाँ तक पहुँचा'], [/^visa cost about (.+)$/, 'वीज़ा ख़र्च लगभग $1'], [/^sample commission, 10% of our handling fee$/, 'नमूना कमीशन, हमारे सेवा शुल्क का 10%'], [/^([A-Z][^\s,]+ [^\s,\d]+) to ([A-Zt][^\d,]+)$/, '$1, $2'],
+  [/^Approve or reject (.+)'s trip$/, '$1 की यात्रा मंज़ूर या अस्वीकार करें'], [/^(.+)'s trip to$/, '$1 की यात्रा:'], [/^Where (VV-\d+) stands$/, '$1 कहाँ तक पहुँचा'], [/^visa cost about (.+)$/, 'वीज़ा ख़र्च लगभग $1'], [/^sample commission, 10% of our handling fee$/, 'नमूना कमीशन, हमारे सेवा शुल्क का 10%'], [/^([A-Z][^\s,]+ [^\s,\d]+) to ([A-Zt][^\d,]+)$/, '$1, $2'],
 ];
 const low = new Map([...D].map(([k, v]) => [k.toLowerCase(), v]));
 /** Whole phrase first, then sentence by sentence, then patterns, then the parts between commas. */
@@ -552,7 +718,7 @@ export function hi(t) {
   if (t.includes(', ')) { const l = t.split(', '), r = l.map(x => x && hi(x)); if (r.some((x, i) => x !== l[i])) return r.join(', '); }
   return low.get(t.toLowerCase()) ?? t;
 }
-const skip = 'script,style,textarea,code,pre,.paper,.mrz,.log .b,[data-raw]';
+const skip = 'script,style,textarea,code,pre,.paper,.mrz,[data-raw]';
 function node(n) { const t = n.data.trim(); if (/[A-Za-z]/.test(t) && !n.parentElement?.closest(skip)) { const h = hi(t.replace(/\s+/g, ' ')); if (h !== t) n.data = n.data.replace(t, () => h); } }
 export function translate(root) {
   if (root.nodeType === 3) return node(root);

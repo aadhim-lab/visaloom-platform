@@ -19,7 +19,7 @@ export const email = (ws, code, to, cc, subject, body, c) => q('INSERT INTO emai
 /** Short text messages. Simulated: a provider account is needed before any of them can leave the platform. */
 export async function ping(ws, a, text) {
   const u = await one('SELECT u.notify_sms, u.notify_wa, a.travellers_enc FROM users u JOIN applications a ON a.owner_id=u.id WHERE a.id=?', [a.id]), mobile = u ? open(u.travellers_enc).contact.mobile : '';
-  for (const [on, channel] of [[u?.notify_sms, 'sms'], [u?.notify_wa, 'whatsapp']]) if (on) await q('INSERT INTO emails (ws, app_code, to_addr, subject, body, at, channel) VALUES (?,?,?,?,?,?,?)', [ws.id, a.code, mobile, `${a.code}: ${channel === 'sms' ? 'text message' : 'WhatsApp message'}`, `Visaloom: ${text}`, nowOf(ws), channel]);
+  for (const [on, channel] of [[u?.notify_sms, 'sms'], [u?.notify_wa, 'whatsapp']]) if (on) await q('INSERT INTO emails (ws, app_code, to_addr, subject, body, at, channel) VALUES (?,?,?,?,?,?,?)', [ws.id, a.code, mobile, `${a.code}: ${channel === 'sms' ? 'text message' : 'WhatsApp message'}`, `Visavara: ${text}`, nowOf(ws), channel]);
 }
 const teamEmail = async (ws, c) => (await one("SELECT email FROM users WHERE ws=? AND role='admin' ORDER BY id LIMIT 1", [ws.id], c))?.email || null;
 
@@ -44,9 +44,12 @@ function shape(r, me) {
 }
 /** The full record, for our own checks. It never goes to a browser. */
 const whole = r => shape(r, { id: r.owner_id, role: 'admin' });
-async function docsOf(apps) {
+/** In the shared demo a file that a visitor adds stays with the device that added it. Everyone else sees only that it is there. */
+const HIDDEN = 'Something in this document does not match. Only the device that added it can see the details.';
+async function docsOf(apps, me) {
   if (!apps.length) return {};
-  const rows = await q('SELECT * FROM documents WHERE app_id IN (?)', [apps.map(a => a.id)]);
+  const rows = await q('SELECT d.*, f.dev FROM documents d LEFT JOIN files f ON f.id=d.file_id WHERE d.app_id IN (?)', [apps.map(a => a.id)]);
+  for (const r of rows) if (r.dev && r.dev !== me.dev && !me.whole) Object.assign(r, { file_id: null, fields_enc: null, findings: j(r.findings)?.length ? [{ message: HIDDEN }] : [] });
   const by = {};
   for (const r of rows) (by[r.app_id] ||= {})[r.doc_key] = r;
   return Object.fromEntries(apps.map(a => [a.id, R.documentsFor(a).map(d => {
@@ -62,14 +65,14 @@ function decorate(me, ws, a, docs) {
 }
 export async function listApps(me, ws) {
   const rows = (await q(`${JOIN} WHERE a.ws=? ORDER BY a.created_at DESC`, [ws.id])).filter(a => canSee(me, a)).map(r => shape(r, me));
-  const d = await docsOf(rows);
+  const d = await docsOf(rows, me);
   return rows.map(a => decorate(me, ws, a, d[a.id]));
 }
 export async function getApp(me, ws, code) {
   const r = await one(`${JOIN} WHERE a.ws=? AND a.code=?`, [ws.id, String(code)]);
   if (!r || !canSee(me, r)) throw new HttpError(404, 'No application with that number that you can open.');
   const a = shape(r, me);
-  return decorate(me, ws, a, (await docsOf([a]))[a.id]);
+  return decorate(me, ws, a, (await docsOf([a], me))[a.id]);
 }
 
 export async function state(me, ws) {
@@ -77,15 +80,33 @@ export async function state(me, ws) {
   const apps = await listApps(me, ws);
   const codes = new Set(apps.map(a => a.code));
   const mine = r => !r.app_code || codes.has(r.app_code);
-  const events = (await q('SELECT app_code, actor, is_agent, text, at FROM events WHERE ws=? ORDER BY at DESC, id DESC LIMIT 400', [ws.id])).filter(e => (e.app_code ? codes.has(e.app_code) : me.role === 'admin'));
+  const events = (await q('SELECT id, app_code, actor, is_agent, text, at FROM events WHERE ws=? ORDER BY at DESC, id DESC LIMIT 400', [ws.id])).filter(e => (e.app_code ? codes.has(e.app_code) : me.role === 'admin'));
   const own = new Set(apps.filter(a => a.owner_id === me.id).map(a => a.code));
   const emails = await Promise.all((await q('SELECT id, ws, app_code, to_addr, cc_addr, subject, body, at, channel, sent_at FROM emails WHERE ws=? ORDER BY id DESC LIMIT 200', [ws.id])).filter(m => mine(m) && (me.role === 'admin' || (m.channel === 'email' ? m.to_addr === me.email || m.cc_addr === me.email : own.has(m.app_code)))).map(async m => ({ ...m, ws: undefined, to_addr: m.channel === 'email' ? m.to_addr : `mobile ending ${m.to_addr.slice(-4)}`, body: await decideLink(m, m.to_addr === me.email) })));
   const proposals = ['admin', 'coordinator'].includes(me.role) ? (await q('SELECT * FROM proposals WHERE ws=? ORDER BY id DESC LIMIT 100', [ws.id])).filter(mine).map(p => ({ ...p, payload: j(p.payload) })) : [];
   const runs = me.role === 'admin' ? (await q('SELECT id, agent, app_code, mode, state, at FROM runs WHERE ws=? ORDER BY at DESC LIMIT 30', [ws.id])) : [];
   const people = ['admin', 'coordinator'].includes(me.role) ? await q("SELECT id, name, dept FROM users WHERE ws=? AND active=1 AND role NOT IN ('admin','agent') ORDER BY name", [ws.id]) : [];
   const desk = (await q(`SELECT r.*, u.name AS person FROM requests r JOIN users u ON u.id=r.user_id WHERE r.ws=? ${me.role === 'admin' ? '' : 'AND r.user_id=?'} ORDER BY r.id DESC LIMIT 60`, [ws.id, me.id])).map(({ text_enc, ws: _w, ...r }) => ({ ...r, text: open(text_enc) }));
-  return { now: nowOf(ws), today: R.iso(nowOf(ws)), clock_moved: Number(ws.clock_offset) > 0, demo: ws.kind === 'demo', settings: j(ws.settings), apps, events, emails, proposals, runs, people, requests: desk };
+  const live = ws.shared ? await feed(me, ws, codes) : null;
+  return { rev: Number(ws.rev), live, online: ws.shared ? await online(ws) : [], now: nowOf(ws), today: R.iso(nowOf(ws)), clock_moved: Number(ws.clock_offset) > 0, demo: ws.kind === 'demo', settings: j(ws.settings), apps, events, emails, proposals, runs, people, requests: desk };
 }
+
+/** What everybody in the shared demo has just done. Private trips stay private: others see that one moved, not whose it was. */
+async function feed(me, ws, codes) {
+  const l = await q('SELECT e.id, e.app_code, e.actor, e.is_agent, e.text, e.at, a.type, a.country FROM events e LEFT JOIN applications a ON a.ws=e.ws AND a.code=e.app_code WHERE e.ws=? ORDER BY e.id DESC LIMIT 12', [ws.id]);
+  return l.map(({ type, country, ...e }) => {
+    const mine = e.app_code && codes.has(e.app_code);
+    if (mine || type === 'Official') return { ...e, open: Boolean(mine), country };
+    if (type === 'Personal') return { ...e, app_code: null, open: false, country, text: 'Worked on a private trip' };
+    return { ...e, open: false };
+  });
+}
+/** Devices that are in the shared demo right now. */
+export async function online(ws) {
+  return q('SELECT u.name, u.role, s.device, COUNT(*) AS n FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.ws=? AND s.seen_at>? GROUP BY u.id, u.name, u.role, s.device ORDER BY u.id', [ws.id, Date.now() - 45e3]);
+}
+/** Tells every open device that something changed. */
+export const changed = wsId => q('UPDATE workspaces SET rev=rev+1 WHERE id=?', [wsId]);
 
 export async function profile(me, ws, userId) {
   const id = Number(userId) || me.id;
@@ -124,13 +145,13 @@ export async function createApp(me, ws, body) {
   const code = await tx(async c => {
     const w = await one('SELECT next_no FROM workspaces WHERE id=? FOR UPDATE', [ws.id], c);
     await q('UPDATE workspaces SET next_no=next_no+1 WHERE id=?', [ws.id], c);
-    const code = `VL-${w.next_no}`, now = nowOf(ws), online = !official && v.pay_mode === 'Online';
+    const code = `VV-${w.next_no}`, now = nowOf(ws), online = !official && v.pay_mode === 'Online';
     const r = await q(`INSERT INTO applications (ws, code, owner_id, created_by, type, country, visa_type, entry, state, from_date, to_date, purpose, travellers_enc, traveller_count, approval, approver_role, pay_mode, pay_ref, paid_at, consent_at, created_at, answers, addons, members) VALUES (?)`,
       [[ws.id, code, owner, me.id, v.type, v.country, v.visa_type, v.entry, v.state, v.from_date, v.to_date, v.purpose, seal({ travellers: v.travellers, contact: v.contact }), v.travellers.length,
         needs ? 'Pending' : 'Not required', needs ? (u.manager_id ? 'manager' : 'coordinator') : null, official ? null : v.pay_mode, official ? null : online ? (live ? null : `SIM-${now.toString(36).toUpperCase()}`) : v.pay_ref, online && !live ? now : null, now, now,
         JSON.stringify(v.answers), JSON.stringify(v.addons), members && JSON.stringify(members)]], c);
     const again = await reuse(me, ws, owner, r.insertId, v, now, c);
-    if (official) for (const t of v.travellers) {
+    if (official && !ws.shared) for (const t of v.travellers) { // the sample people in the shared demo keep their sample details
       const old = open((await one('SELECT identity_enc FROM users WHERE id=?', [t.user], c)).identity_enc) || {};
       const { passport, issue, expiry, pan, dob } = t;
       await q('UPDATE users SET identity_enc=? WHERE id=?', [seal({ ...old, passport, issue, expiry, pan, dob, ...(t.user === owner ? { mobile: v.contact.mobile } : {}) }), t.user], c);
@@ -164,7 +185,7 @@ async function reuse(me, ws, owner, appId, v, now, c) {
       const f = open(o.fields_enc), findings = f ? R.compare(d.key, f, app) : [];
       if (findings.length) continue; // a paper that no longer fits this trip is asked for again
       let file = null;
-      if (o.file_id) { file = randomUUID(); await q('INSERT INTO files (id, app_id, doc_key, media, size, data, at) SELECT ?, ?, ?, media, size, data, ? FROM files WHERE id=?', [file, appId, d.key, now, o.file_id], c); }
+      if (o.file_id) { file = randomUUID(); await q('INSERT INTO files (id, app_id, doc_key, media, size, data, at, dev) SELECT ?, ?, ?, media, size, data, ?, dev FROM files WHERE id=?', [file, appId, d.key, now, o.file_id], c); }
       await q('INSERT INTO documents (app_id, doc_key, supplied, source, fields_enc, findings, checked_by, updated_at, file_id) VALUES (?,?,1,?,?,?,?,?,?)', [appId, d.key, `From ${p.code}`, o.fields_enc, '[]', o.checked_by, o.updated_at, file], c);
       n++; break;
     }
@@ -214,8 +235,24 @@ export async function escalate(ws) {
     if (!r.affectedRows) continue;
     const c = await one("SELECT name, email FROM users WHERE ws=? AND role='coordinator' AND active=1 LIMIT 1", [ws.id]);
     if (!c) continue;
-    await event(ws, a.code, 'Escalation agent', `No answer from ${a.manager} in 24 hours. Sent to ${c.name}.`, 1);
+    await changed(ws.id);
+    await event(ws, a.code, 'Escalation timer', `No answer from ${a.manager} in 24 hours. Sent to ${c.name}.`, 1);
     await email(ws, a.code, c.email, null, `${a.code}: approval needed`, `Hello ${c.name},\n\n${a.manager} has not answered ${a.owner}'s request in 24 hours. Please approve or reject it.\n\n{{decide}}`);
+  }
+}
+
+/** Looks for people who stopped partway. After a day without progress they get one message that says exactly what is left. */
+export async function nudge(ws) {
+  if (j(ws.settings).nudge === 'off') return;
+  const now = nowOf(ws), rows = await q(`${JOIN} WHERE a.ws=? AND a.approval IN ('Approved','Not required') AND a.checklist_at IS NULL AND a.cancelled_at IS NULL AND a.visa_status IN ('Pending','Data mismatch') AND a.created_at<=?`, [ws.id, now - R.DAY]);
+  for (const r of rows) {
+    const last = await one("SELECT MAX(at) AS at, MAX(IF(text LIKE '%reminder%', at, 0)) AS told FROM events WHERE ws=? AND app_code=?", [ws.id, r.code]);
+    if (Number(last.at) > now - R.DAY || Number(last.told) > now - 3 * R.DAY) continue;
+    const a = await getApp({ id: 0, role: 'admin', whole: true }, ws, r.code), fix = a.documents.filter(d => d.findings.length).map(d => R.label(d, a)), miss = a.readiness.missing;
+    const left = [...fix.map(x => `Fix: ${x}`), ...miss.map(x => `Add: ${x}`)];
+    await remind(ws, a, `Hello ${a.owner.split(' ')[0]},\n\nYour ${a.country_name} application has not moved for a day, so we checked what is left.\n\n${left.length ? left.map(x => `- ${x}`).join('\n') : '- Everything is there. Open the case and submit the checklist.'}\n\nFile by ${a.readiness.latest}. Open the case and choose "Do the rest for me", or tell the trip copilot "finish ${a.code}".`, 'Follow-up agent', true);
+    await ping(ws, a, left.length ? `${a.code} is waiting for ${left.length} thing${left.length > 1 ? 's' : ''}. Open the case and we help you finish.` : `${a.code} is complete. Submit the checklist to go on.`);
+    await changed(ws.id);
   }
 }
 
@@ -246,19 +283,19 @@ export async function tickDoc(me, ws, code, key, on) {
   await recalc(me, ws, code);
 }
 /** Keeps the file itself, encrypted, so the visa team can open it. Samples are not kept: they can be drawn again. */
-export async function keepFile(ws, a, key, buf, media) {
+export async function keepFile(me, ws, a, key, buf, media) {
   const used = (await one('SELECT COALESCE(SUM(f.size),0) AS n FROM files f JOIN applications a ON a.id=f.app_id WHERE a.ws=?', [ws.id])).n;
   if (Number(used) + buf.length > config.maxFiles) bad('This workspace has no room for more files. Remove one first, or hand this document over on paper.');
   await q('DELETE FROM files WHERE app_id=? AND doc_key=?', [a.id, key]);
   const id = randomUUID();
-  await q('INSERT INTO files (id, app_id, doc_key, media, size, data, at) VALUES (?,?,?,?,?,?,?)', [id, a.id, key, media, buf.length, sealBytes(buf), nowOf(ws)]);
+  await q('INSERT INTO files (id, app_id, doc_key, media, size, data, at, dev) VALUES (?,?,?,?,?,?,?,?)', [id, a.id, key, media, buf.length, sealBytes(buf), ws.shared ? Date.now() : nowOf(ws), ws.shared ? me.dev : null]);
   return id;
 }
 export async function openFile(me, ws, code, key) {
   const a = await getApp(me, ws, code), d = docOf(a, key);
   if (!a.handles && d.traveller !== a.mine) deny('Only the applicant and the visa team can open files.');
-  const f = await one('SELECT media, data FROM files WHERE app_id=? AND doc_key=?', [a.id, key]);
-  if (!f) throw new HttpError(404, 'No file is kept for this document.');
+  const f = await one('SELECT media, data, dev FROM files WHERE app_id=? AND doc_key=?', [a.id, key]);
+  if (!f || (f.dev && f.dev !== me.dev)) throw new HttpError(404, 'No file is kept for this document.');
   if (a.owner_id !== me.id) await event(ws, code, me.name, `Opened the file: ${R.label(d, a)}`);
   return { media: f.media, data: openBytes(f.data) };
 }
@@ -273,7 +310,7 @@ export async function saveDoc(me, ws, code, key, { source, fields, checkedBy, fi
 }
 async function recalc(me, ws, code) {
   // A member of a group sees only their own papers, so the status is worked out from the whole file.
-  const a = await getApp({ id: 0, role: 'admin' }, ws, code), open = a.readiness.findings;
+  const a = await getApp({ id: 0, role: 'admin', whole: true }, ws, code), open = a.readiness.findings;
   const to = open && ['Pending', 'Documents in order'].includes(a.visa_status) ? 'Data mismatch' : !open && a.visa_status === 'Data mismatch' ? 'Pending'
     : a.visa_status === 'Documents in order' && a.documents.some(d => d.required && !d.verified) ? 'Pending' : null;
   const reopen = a.checklist_at && a.readiness.missing.length;
@@ -455,7 +492,7 @@ export async function decideProposal(me, ws, id, accept) {
 export async function saveSettings(me, ws, s) {
   if (me.role !== 'admin') deny();
   const pick = v => (v === 'auto' ? 'auto' : 'ask');
-  const next = { remind: pick(s.remind), slot: pick(s.slot), status: 'ask' };
+  const next = { remind: pick(s.remind), slot: pick(s.slot), status: 'ask', nudge: s.nudge === 'off' ? 'off' : 'auto' };
   await q('UPDATE workspaces SET settings=? WHERE id=?', [JSON.stringify(next), ws.id]);
   await event(ws, null, me.name, `Agent settings: reminders ${next.remind}, appointments ${next.slot}`);
 }

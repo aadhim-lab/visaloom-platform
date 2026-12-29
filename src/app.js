@@ -9,10 +9,12 @@ import { seal, sha, token } from './crypto.js';
 import * as R from './rules.js';
 import * as S from './service.js';
 import * as A from './agents.js';
+import * as C from './concierge.js';
 import * as P from './account.js';
 import { sendWaiting } from './mail.js';
 import { paymentLink, verified } from './pay.js';
-import { createWorkspace } from './seed.js';
+import { createWorkspace, ROLES, sharedDemo } from './seed.js';
+import * as F from './follow.js';
 
 export function createApp() {
   const app = express();
@@ -41,32 +43,37 @@ export function createApp() {
     next();
   });
   const limit = (max, minutes, message, skip = () => false) => rateLimit({ skip, windowMs: minutes * 6e4, limit: max, standardHeaders: true, legacyHeaders: false, message: { error: message } });
-  api.use(limit(900, 5, 'Too many requests. Wait a few minutes.'));
+  // Open screens ask every few seconds whether something changed. One office may have many of them open.
+  const isPulse = req => req.path === '/pulse';
+  api.use(limit(900, 5, 'Too many requests. Wait a few minutes.', isPulse), limit(6000, 5, 'Too many requests. Wait a few minutes.', req => !isPulse(req)));
   api.use(express.json({ limit: '4500kb' }));
   const agentLimit = limit(60, 10, 'The agents need a short break. Try again in a few minutes.');
   const signLimit = limit(40, 60, 'Too many sign-ins from this network. Try again later.');
 
-  const sid = req => /(?:^|;\s*)vl_sid=([\w-]{43})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
+  const sid = req => /(?:^|;\s*)vv_sid=([\w-]{43})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
+  const devOf = req => /(?:^|;\s*)vv_dev=([\w-]{43})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
+  const deviceOf = req => (/iPad|Tablet|Android(?!.*Mobile)/i.test(req.headers['user-agent'] || '') ? 'tablet' : /Mobi|iPhone|Android/i.test(req.headers['user-agent'] || '') ? 'phone' : 'computer');
   const load = async req => {
     const id = sid(req);
     if (!id) return null;
-    const s = await one('SELECT s.user_id, s.ws, s.acct, u.role, u.name, u.email, u.company, u.prev_login FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=? AND s.expires_at>? AND u.active=1', [sha(id), Date.now()]);
-    return s && { me: { id: s.user_id, role: s.role, name: s.name, email: s.email, company: s.company, last_login: s.prev_login }, acct: s.acct, ws: await S.loadWs(s.ws) };
+    const s = await one('SELECT s.user_id, s.ws, s.acct, s.dev, s.seen_at, u.role, u.name, u.email, u.company, u.prev_login FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=? AND s.expires_at>? AND u.active=1', [sha(id), Date.now()]);
+    return s && { me: { id: s.user_id, role: s.role, name: s.name, email: s.email, company: s.company, last_login: s.prev_login, dev: s.dev }, sid: sha(id), seen: Number(s.seen_at), acct: s.acct, ws: await S.loadWs(s.ws) };
   };
   const signIn = async (req, res, ws, userId, acct = null) => {
     const old = sid(req);
     if (old) await q('DELETE FROM sessions WHERE id=?', [sha(old)]);
-    const t = token(), age = config.sessionDays * R.DAY;
-    await q('INSERT INTO sessions (id, ws, user_id, expires_at, acct) VALUES (?,?,?,?,?)', [sha(t), ws, userId, Date.now() + age, acct]);
+    const t = token(), age = config.sessionDays * R.DAY, dev = devOf(req) || token(), opts = { httpOnly: true, sameSite: 'strict', secure: config.prod, maxAge: age, path: '/' };
+    await q('INSERT INTO sessions (id, ws, user_id, expires_at, acct, seen_at, dev, device) VALUES (?,?,?,?,?,?,?,?)', [sha(t), ws, userId, Date.now() + age, acct, Date.now(), sha(dev), deviceOf(req)]);
+    // Messages follow the person this device is playing now.
+    await q('UPDATE followers SET user_id=? WHERE dev=? AND ws=?', [userId, sha(dev), ws]);
     await q('UPDATE users SET prev_login=last_login, last_login=? WHERE id=?', [Date.now(), userId]);
     await q('UPDATE workspaces SET seen_at=? WHERE id=?', [Date.now(), ws]);
-    res.cookie('vl_sid', t, { httpOnly: true, sameSite: 'strict', secure: config.prod, maxAge: age, path: '/' });
+    res.cookie('vv_sid', t, opts); res.cookie('vv_dev', dev, opts);
   };
 
   // Switching role inside an open demo is free. Only new workspaces count, so one office can run a long demo.
   const enterLimit = limit(150, 60, 'Too many new demos from this network. Try again later.', async req => Boolean(await load(req)));
 
-  const ROLES = { employee: 'ananya.rao@example.com', manager: 'vikram.sethi@example.com', coordinator: 'meera.nair@example.com', admin: 'arjun.das@example.com', agent: 'priya.shah@example.com' };
   api.post('/auth/enter', enterLimit, async (req, res) => {
     const cur = await load(req);
     // The owner of a company workspace may look at it as anyone in it, because the visa desk there is a sample.
@@ -81,7 +88,8 @@ export function createApp() {
     const email = Object.hasOwn(ROLES, req.body?.role) && ROLES[req.body.role];
     if (!email) throw new S.HttpError(422, 'Choose a role.');
     if (cur?.acct) throw new S.HttpError(403, 'Sign out first to open the sample company as someone else.');
-    let ws = cur?.ws.id || (await createWorkspace()).ws, u = await one('SELECT id FROM users WHERE ws=? AND email=?', [ws, email]);
+    const open = async () => (config.sharedDemo ? await sharedDemo() : await createWorkspace()).ws;
+    let ws = config.sharedDemo ? await open() : cur?.ws.id || await open(), u = await one('SELECT id FROM users WHERE ws=? AND email=?', [ws, email]);
     if (!u) { ws = (await createWorkspace()).ws; u = await one('SELECT id FROM users WHERE ws=? AND email=?', [ws, email]); } // a workspace from an older release
     await signIn(req, res, ws, u.id);
     res.json({ ok: true });
@@ -91,7 +99,7 @@ export function createApp() {
   api.post('/auth/login', signLimit, async (req, res) => { const r = await P.login(req.body || {}); await signIn(req, res, r.ws, r.user, r.user); res.json({ ok: true }); });
   // Approve or reject from an email, without signing in.
   api.get('/link/:token', signLimit, async (req, res) => { const { me, a } = await S.openLink(req.params.token); res.json({ approver: me.name, code: a.code, traveller: a.owner, country: a.country, country_name: a.country_name, from_date: a.from_date, to_date: a.to_date, purpose: a.purpose, people: a.traveller_count, total: a.fees.total, approval: a.approval, mine: a.approval === 'Pending' && a.approver_role === me.role && a.owner_id !== me.id, by: a.decided_by }); });
-  api.post('/link/:token', signLimit, async (req, res) => { const { me, ws, a } = await S.openLink(req.params.token); await S.decide(me, ws, a.code, req.body?.ok === true, req.body?.note); res.json({ ok: true }); });
+  api.post('/link/:token', signLimit, async (req, res) => { const { me, ws, a } = await S.openLink(req.params.token); await S.decide(me, ws, a.code, req.body?.ok === true, req.body?.note); await S.changed(ws.id); res.json({ ok: true }); });
   api.get('/pay/return', async (req, res) => {
     if (!config.hasPay() || !verified(req.query)) return res.redirect('/#home');
     res.redirect(`/#case-${await S.paidOnline(String(req.query.razorpay_payment_link_id), req.query.razorpay_payment_id)}`);
@@ -99,12 +107,12 @@ export function createApp() {
   api.post('/auth/leave', async (req, res) => {
     const t = sid(req);
     if (t) await q('DELETE FROM sessions WHERE id=?', [sha(t)]);
-    res.clearCookie('vl_sid', { path: '/' }).json({ ok: true });
+    res.clearCookie('vv_sid', { path: '/' }).json({ ok: true });
   });
   api.get('/meta', async (req, res) => {
     const cur = await load(req);
     const { name, contact } = config.grievance, switcher = cur?.acct && cur.acct === cur.ws.owner_id ? await q('SELECT id, name, role FROM users WHERE ws=? AND active=1 ORDER BY id', [cur.ws.id]) : null;
-    res.json({ me: cur?.me || null, demo: cur?.ws.kind !== 'company', switcher, signed: Boolean(cur?.acct), mail: config.hasMail(), pay: config.hasPay() && cur?.ws.kind === 'company', helpline: config.helpline, grievance: { name, contact }, bank: config.bank, notice: S.NOTICE_VERSION, checked: R.CHECKED, addons: R.ADDONS, work: R.WORK, history: R.HISTORY, refusals: R.REFUSALS, file_days: config.fileDays, ai: config.hasAI(), ai_kind: config.ai(), ai_name: config.ai() === 'local' ? config.localName : '', countries: Object.fromEntries(Object.entries(R.COUNTRIES).map(([k, c]) => [k, { name: c.name, days: c.days, src: c.src, asks: R.asksHistory(k) }])), visa_types: R.VISA_TYPES, entry_types: R.ENTRY_TYPES, states: R.STATES, statuses: R.VISA_STATUSES, minor_note: R.MINOR_NOTE, help: ROLES.admin });
+    res.json({ me: cur ? { ...cur.me, dev: undefined } : null, demo: cur?.ws.kind !== 'company', switcher, signed: Boolean(cur?.acct), mail: config.hasMail(), pay: config.hasPay() && cur?.ws.kind === 'company', helpline: config.helpline, grievance: { name, contact }, bank: config.bank, notice: S.NOTICE_VERSION, checked: R.CHECKED, addons: R.ADDONS, work: R.WORK, history: R.HISTORY, refusals: R.REFUSALS, file_days: config.fileDays, ai: config.hasAI(), ai_kind: config.ai(), shared: cur ? Boolean(cur.ws.shared) : config.sharedDemo, countries: Object.fromEntries(Object.entries(R.COUNTRIES).map(([k, c]) => [k, { name: c.name, days: c.days, src: c.src, asks: R.asksHistory(k) }])), visa_types: R.VISA_TYPES, entry_types: R.ENTRY_TYPES, states: R.STATES, statuses: R.VISA_STATUSES, minor_note: R.MINOR_NOTE, help: ROLES.admin });
   });
 
   const quote = b => {
@@ -122,7 +130,7 @@ export function createApp() {
   v1.get('/countries', (_req, res) => res.json(Object.entries(R.COUNTRIES).map(([code, c]) => ({ code, name: c.name, processing_days: c.days, rules_from: c.src[0], official_source: c.src[1], checked_on: R.CHECKED }))));
   v1.post('/requirements', (req, res) => { const x = quote(req.body || {}); res.json({ documents: x.documents.map(({ key, name, note, by, required, person }) => ({ key, name, note, prepared_by: by, required, traveller: person })), notices: x.notices.map(n => n[1]), fees: x.fees }); });
   v1.get('/applications', async (req, res) => res.json((await S.listApps(req.me, req.ws)).filter(a => a.handles).map(brief)));
-  v1.post('/applications', async (req, res) => res.status(201).json(brief(await S.createApp(req.me, req.ws, req.body || {}))));
+  v1.post('/applications', async (req, res) => { const made = await S.createApp(req.me, req.ws, req.body || {}); await S.changed(req.ws.id); res.status(201).json(brief(made)); });
   v1.get('/applications/:code', async (req, res) => { const a = await S.getApp(req.me, req.ws, req.params.code); if (!a.handles) throw new S.HttpError(404, 'No such application.'); res.json(brief(a)); });
   v1.use((_req, _res) => { throw new S.HttpError(404, 'Not found.'); });
 
@@ -132,7 +140,22 @@ export function createApp() {
     Object.assign(req, cur);
     next();
   });
-  const on = (method, path, fn, ...mw) => api[method](path, ...mw, async (req, res) => res.json((await fn(req.me, req.ws, req.params, req.body || {}, req)) ?? { ok: true }));
+  // Every change moves the workspace one step on, so other open screens know to refresh.
+  const quiet = /^\/(quote|copilot|report|follow|prefs)|\/(agent|letter|brief|file|finish)$/;
+  const on = (method, path, fn, ...mw) => api[method](path, ...mw, async (req, res) => {
+    const out = await fn(req.me, req.ws, req.params, req.body || {}, req);
+    if (method === 'post' && !quiet.test(path)) await S.changed(req.ws.id);
+    res.json(out ?? { ok: true });
+  });
+  api.get('/pulse', async (req, res) => {
+    const now = Date.now();
+    if (now - req.seen > 15e3) await q('UPDATE sessions SET seen_at=? WHERE id=?', [now, req.sid]);
+    res.json({ rev: Number(req.ws.rev), online: req.ws.shared ? await S.online(req.ws) : [] });
+  });
+  on('get', '/follow', me => F.following(me));
+  on('post', '/follow', (me, ws, _p, b) => F.follow(me, ws, b), limit(6, 60, 'You asked for several codes. Try again in an hour.'));
+  on('post', '/follow/confirm', (me, ws, _p, b) => F.confirm(me, ws, b), signLimit);
+  on('post', '/follow/stop', me => F.stop(me));
   on('get', '/state', (me, ws) => S.state(me, ws));
   on('get', '/profile', (me, ws, _p, _b, req) => S.profile(me, ws, req.query.user));
   on('post', '/quote', (_me, _ws, _p, b) => quote(b));
@@ -185,19 +208,27 @@ export function createApp() {
   on('post', '/apps/:code/agent', (me, ws, p) => A.caseAgent(me, ws, p.code), agentLimit);
   on('post', '/apps/:code/letter', (me, ws, p, b) => A.letter(me, ws, p.code, b), agentLimit);
   on('post', '/apps/:code/brief', (me, ws, p) => A.brief(me, ws, p.code), agentLimit);
-  on('post', '/copilot', (me, ws, _p, b) => A.copilot(me, ws, b.messages), agentLimit);
+  on('post', '/copilot', (me, ws, _p, b) => A.copilot(me, ws, b.messages, b.trip), agentLimit);
+  on('post', '/copilot/plan', (me, ws, _p, b) => C.plan(me, ws, b.trip));
+  on('post', '/apps/auto', async (me, ws, _p, b) => ({ code: await C.submit(me, ws, b.trip, b.consent === true) }));
+  on('post', '/apps/:code/finish', (me, ws, p) => A.finish(me, ws, p.code), agentLimit);
   on('post', '/report', (me, ws, _p, b) => A.reportFilters(me, ws, b.question), agentLimit);
   on('get', '/runs/:id', (me, ws, p) => A.getRun(me, ws, p.id));
   on('post', '/proposals/:id', (me, ws, p, b) => S.decideProposal(me, ws, p.id, b.accept === true));
   on('post', '/settings', (me, ws, _p, b) => S.saveSettings(me, ws, b));
-  on('post', '/clock', async (_me, ws) => {
+  on('post', '/clock', async (me, ws) => {
     if (ws.kind !== 'demo') throw new S.HttpError(403, 'The clock moves only in the sample company.');
-    await q('UPDATE workspaces SET clock_offset=clock_offset+? WHERE id=? AND clock_offset<?', [R.DAY, ws.id, 60 * R.DAY]);
-    await S.escalate(await S.loadWs(ws.id));
+    const r = await q('UPDATE workspaces SET clock_offset=clock_offset+? WHERE id=? AND clock_offset<?', [R.DAY, ws.id, (ws.shared ? 7 : 60) * R.DAY]);
+    if (!r.affectedRows) throw new S.HttpError(422, 'The demo clock is already as far ahead as it goes. Reset the sample data to start again.');
+    const w = await S.loadWs(ws.id);
+    if (ws.shared) await S.event(w, null, me.name, 'Moved the demo clock forward 24 hours');
+    await S.escalate(w); await S.nudge(w);
   });
   api.post('/reset', signLimit, async (req, res) => {
     if (req.ws.kind !== 'demo' || req.acct) throw new S.HttpError(403, 'Only the sample company can be reset.');
-    const old = req.ws.id, email = Object.values(ROLES).includes(req.me.email) ? req.me.email : ROLES.employee, { ws } = await createWorkspace();
+    // Everyone shares the sample company, so it is not swept away while somebody else is in the middle of something.
+    if (req.ws.shared && await one('SELECT id FROM sessions WHERE ws=? AND dev<>? AND seen_at>? LIMIT 1', [req.ws.id, req.me.dev, Date.now() - 2 * 6e4])) throw new S.HttpError(409, 'Someone else is using the demo on another device now, so it was not reset. Try again when they are done.');
+    const old = req.ws.id, email = Object.values(ROLES).includes(req.me.email) ? req.me.email : ROLES.employee, { ws } = req.ws.shared ? await sharedDemo(true) : await createWorkspace();
     await signIn(req, res, ws, (await one('SELECT id FROM users WHERE ws=? AND email=?', [ws, email])).id);
     await q('DELETE FROM workspaces WHERE id=?', [old]);
     res.json({ ok: true });
@@ -218,12 +249,19 @@ export function startJobs() {
   const sweep = guard(async () => {
     const list = await q("SELECT DISTINCT w.* FROM workspaces w JOIN applications a ON a.ws=w.id WHERE a.approval='Pending' AND a.approver_role='manager' AND a.created_at<=?+w.clock_offset", [Date.now() - R.DAY]);
     for (const ws of list) await S.escalate(ws);
+    for (const ws of await q("SELECT DISTINCT w.* FROM workspaces w JOIN applications a ON a.ws=w.id WHERE a.approval IN ('Approved','Not required') AND a.checklist_at IS NULL AND a.cancelled_at IS NULL AND a.visa_status IN ('Pending','Data mismatch') AND (w.shared=1 OR w.kind='company')")) await S.nudge(ws);
     await q("UPDATE runs SET state='failed', result=? WHERE state='running' AND at<?", [seal({ text: 'The agent stopped before finishing. Try again.' }), Date.now() - 10 * 6e4]);
   });
   const clean = guard(async () => {
     await q('DELETE FROM sessions WHERE expires_at<?', [Date.now()]);
     await q('DELETE FROM signups WHERE expires_at<?', [Date.now()]);
-    await q("DELETE FROM workspaces WHERE kind='demo' AND created_at<?", [Date.now() - config.sessionDays * R.DAY]);
+    await q("DELETE FROM workspaces WHERE kind='demo' AND shared=0 AND created_at<?", [Date.now() - config.sessionDays * R.DAY]);
+    // The shared demo starts fresh once a week, when nobody has used it for an hour, and never gets older than ten days.
+    await q('DELETE w FROM workspaces w WHERE w.shared=1 AND (w.created_at<? OR (w.created_at<? AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.ws=w.id AND s.seen_at>?)))', [Date.now() - (config.demoDays + 3) * R.DAY, Date.now() - config.demoDays * R.DAY, Date.now() - 36e5]);
+    const stale = 'SELECT id FROM files WHERE dev IS NOT NULL AND at<?', cut = Date.now() - config.demoFileHours * 36e5;
+    await q(`UPDATE documents SET fields_enc=NULL, findings=IF(JSON_LENGTH(findings)>0, '[{"message":"Something in this document does not match."}]', '[]'), file_id=NULL WHERE file_id IN (${stale})`, [cut]);
+    await q("DELETE r FROM runs r JOIN workspaces w ON w.id=r.ws WHERE w.shared=1 AND r.at<?+w.clock_offset", [cut]);
+    await q('DELETE FROM files WHERE dev IS NOT NULL AND at<?', [cut]);
     await q("DELETE FROM workspaces WHERE kind='company' AND seen_at<?", [Date.now() - config.companyDays * R.DAY]);
     // Files go once a case has been closed for a while. What was read from them goes too.
     const old = "SELECT id FROM applications WHERE closed_at IS NOT NULL AND closed_at<?", t = Date.now() - config.fileDays * R.DAY;
@@ -231,6 +269,6 @@ export function startJobs() {
     await q(`DELETE FROM files WHERE app_id IN (${old})`, [t]);
   });
   sweep(); clean();
-  const post = guard(sendWaiting);
-  return [setInterval(sweep, 6e4), setInterval(clean, 36e5), setInterval(post, 3e4)];
+  const post = guard(async () => { await sendWaiting(); await F.deliver(); });
+  return [setInterval(sweep, 6e4), setInterval(clean, 36e5), setInterval(post, 1e4)];
 }

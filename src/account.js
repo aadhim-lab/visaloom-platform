@@ -3,7 +3,7 @@ import { config } from './config.js';
 import { checkPassword, hashPassword, open, otp, seal, sha, shortCode, token } from './crypto.js';
 import { j, one, q, tx } from './db.js';
 import { send } from './mail.js';
-import { createWorkspace } from './seed.js';
+import { createWorkspace, ROLES } from './seed.js';
 import { bad, deny, email, event, HttpError, listApps, loadWs, nowOf } from './service.js';
 
 const clean = (x, n = 80) => String(x ?? '').trim().replace(/\s+/g, ' ').slice(0, n);
@@ -40,7 +40,7 @@ export async function register(b) {
   const code = otp();
   await q('REPLACE INTO signups VALUES (?,?,?,0,?)', [sha(mail), seal(data), sha(mail + code), Date.now() + 10 * 6e4]);
   if (!config.hasMail()) return { demo_code: code };
-  try { await send(mail, null, 'Your Visaloom code', `Your code is ${code}. It works for 10 minutes. If you did not ask for it, ignore this email.`); } catch (x) { console.error('Email failed:', x.message); throw new HttpError(503, 'We could not send the code. Try again in a few minutes.'); }
+  try { await send(mail, null, 'Your Visavara code', `Your code is ${code}. It works for 10 minutes. If you did not ask for it, ignore this email.`); } catch (x) { console.error('Email failed:', x.message); throw new HttpError(503, 'We could not send the code. Try again in a few minutes.'); }
   return { sent: true };
 }
 /** Step two. The code proves the mailbox, then the account is made. */
@@ -79,6 +79,8 @@ export async function login(b) {
 
 // Companies and people
 const staff = me => { if (!['coordinator', 'admin'].includes(me.role)) deny('Only the travel coordinator and the visa team manage people.'); };
+/** In the shared demo the sample people belong to everyone, so nobody can change them for the others. */
+const sample = (ws, u) => { if (ws.shared && Object.values(ROLES).includes(u?.email)) bad('The sample people stay as they are, because everyone in the demo shares them. Add a person of your own to try this.'); };
 /** Travel agents belong to the visa team, not to a company. */
 const reach = (me, role) => role !== 'agent' || me.role === 'admin';
 export async function directory(me, ws) {
@@ -112,6 +114,7 @@ export async function savePerson(me, ws, b) {
   staff(me);
   const id = Number(b.id) || 0, old = id ? await one('SELECT * FROM users WHERE ws=? AND id=?', [ws.id, id]) : null;
   if (id && (!old || old.role === 'admin' || !reach(me, old.role))) throw new HttpError(404, 'No such person.');
+  sample(ws, old);
   const mail = mailOf(b.email), v = { name: clean(b.name), title: clean(b.title), emp_no: clean(b.emp_no, 20), dept: clean(b.dept, 60), bu: clean(b.bu, 60), cost_centre: clean(b.cost_centre, 20), cost_code: clean(b.cost_code, 20) }, role = ['employee', 'manager', 'coordinator', 'agent'].includes(b.role) ? b.role : 'employee', e = {};
   if (!reach(me, role)) e.role = 'Only the visa team adds travel agents.';
   if (v.name.length < 2) e.name = 'Enter the name.';
@@ -144,13 +147,14 @@ export async function invite(me, ws, id) {
   await q('DELETE FROM accounts WHERE user_id=?', [u.id]);
   await q('UPDATE users SET invite_hash=? WHERE id=?', [sha(code), u.id]);
   await event(ws, null, me.name, `Made a personal invitation for ${u.name}`);
-  if (config.hasMail() && ws.kind === 'company') await email(ws, null, u.email, null, 'You are invited to Visaloom', `Hello ${u.name},\n\n${me.name} has added you to ${u.company} on Visaloom.\n\nOpen ${config.siteUrl} , choose "Join your company" and use this code: ${code}`);
+  if (config.hasMail() && ws.kind === 'company') await email(ws, null, u.email, null, 'You are invited to Visavara', `Hello ${u.name},\n\n${me.name} has added you to ${u.company} on Visavara.\n\nOpen ${config.siteUrl} , choose "Join your company" and use this code: ${code}`);
   return { invite: code };
 }
 export async function setActive(me, ws, id, active) {
   staff(me);
   const u = await one("SELECT * FROM users WHERE ws=? AND id=? AND role<>'admin'", [ws.id, Number(id) || 0]);
   if (!u || !reach(me, u.role)) throw new HttpError(404, 'No such person.');
+  sample(ws, u);
   if (u.id === me.id || u.id === ws.owner_id) bad('This account cannot be switched off here.');
   if (!active && u.role === 'coordinator') await lastCoordinator(ws, u.id);
   await tx(async c => {
@@ -191,6 +195,7 @@ export async function answer(me, ws, id, b) {
   if (!r) throw new HttpError(404, 'No open request with that number.');
   const reply = String(b.reply || '').trim().slice(0, 600);
   if (reply.length < 5) bad('Write an answer.', { reply: 'Write an answer.' });
+  if (b.erase === true) sample(ws, r);
   if (b.erase === true && r.kind === 'deletion') await erase(ws, r.user_id);
   await q("UPDATE requests SET state='closed', reply=?, closed_at=? WHERE id=?", [reply, nowOf(ws), r.id]);
   await event(ws, null, me.name, `Answered request ${r.id}${b.erase === true && r.kind === 'deletion' ? ' and deleted the personal data' : ''}`);
@@ -228,15 +233,15 @@ export async function newKey(me, ws, b) {
   const name = clean(b.name, 60);
   if (name.length < 2) bad('Name the system that will use this key.', { name: 'Name the system.' });
   if ((await keys(me, ws)).length >= 5) bad('You can have 5 keys. Remove one first.');
-  const key = `vlk_${token()}`;
+  const key = `vvk_${token()}`;
   await q('INSERT INTO api_keys (ws, user_id, name, tail, key_hash, created_at) VALUES (?,?,?,?,?,?)', [ws.id, me.id, name, key.slice(-4), sha(key), Date.now()]);
   await event(ws, null, me.name, `Made an API key: ${name}`);
   return { key };
 }
 export async function dropKey(me, ws, id) { await q('DELETE FROM api_keys WHERE ws=? AND user_id=? AND id=?', [ws.id, me.id, Number(id) || 0]); await event(ws, null, me.name, 'Removed an API key'); }
 export async function byKey(header) {
-  const key = /^Bearer (vlk_[\w-]{43})$/.exec(header || '')?.[1], k = key && await one('SELECT k.id, k.ws, u.id AS uid, u.role, u.name, u.email FROM api_keys k JOIN users u ON u.id=k.user_id WHERE k.key_hash=? AND u.active=1', [sha(key)]);
-  if (!k) throw new HttpError(401, 'Send a valid key: Authorization: Bearer vlk_...');
+  const key = /^Bearer (v[lv]k_[\w-]{43})$/.exec(header || '')?.[1], k = key && await one('SELECT k.id, k.ws, u.id AS uid, u.role, u.name, u.email FROM api_keys k JOIN users u ON u.id=k.user_id WHERE k.key_hash=? AND u.active=1', [sha(key)]);
+  if (!k) throw new HttpError(401, 'Send a valid key: Authorization: Bearer vvk_...');
   await q('UPDATE api_keys SET used_at=? WHERE id=?', [Date.now(), k.id]);
   return { me: { id: k.uid, role: k.role, name: k.name, email: k.email }, ws: await loadWs(k.ws) };
 }

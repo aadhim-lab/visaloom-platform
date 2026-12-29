@@ -1,11 +1,25 @@
-// Real email, switched on by SMTP_URL and MAIL_FROM. Demo workspaces never send anything: their people are fictional.
+// Real email, through a mail server (SMTP_URL and MAIL_FROM) or a Hostinger mailbox key (MAIL_API_KEY).
+// The people in the demo are fictional, so demo email goes only to visitors who asked for it (follow.js).
 import nodemailer from 'nodemailer';
 import { config } from './config.js';
 import { q } from './db.js';
 import { decideLink } from './service.js';
 
 let box;
-export const send = (to, cc, subject, text) => (box ||= nodemailer.createTransport(config.mail.url)).sendMail({ from: config.mail.from, to, cc: cc || undefined, subject, text });
+const API = 'https://api.mail.hostinger.com/api/v1';
+let mailbox;
+async function call(path, body) {
+  const r = await fetch(`${config.mail.api || API}${path}`, { method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(20000), headers: { authorization: `Bearer ${config.mail.key}`, 'content-type': 'application/json', accept: 'application/json' }, body: body && JSON.stringify(body) });
+  if (!r.ok) throw new Error(`The mail service answered ${r.status}`);
+  return r.json().catch(() => ({}));
+}
+/** The key opens one mailbox. Its id is looked up once. This site only ever sends with it. */
+async function sendByKey(to, cc, subject, text) {
+  mailbox ||= config.mail.box || (await call('/me')).data?.mailboxes?.[0]?.resourceId;
+  if (!mailbox) throw new Error('The mail key opens no mailbox');
+  return call(`/mailboxes/${encodeURIComponent(mailbox)}/send`, { to: [to], ...(cc ? { cc: [cc] } : {}), displayName: 'Visavara', subject, text });
+}
+export const send = (to, cc, subject, text) => config.mail.key ? sendByKey(to, cc, subject, text) : (box ||= nodemailer.createTransport(config.mail.url)).sendMail({ from: config.mail.from, to, cc: cc || undefined, subject, text });
 
 export async function sendWaiting() {
   if (!config.hasMail()) return;

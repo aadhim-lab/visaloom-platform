@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as R from '../src/rules.js';
 
 const t = { name: 'Asha Rao', passport: 'Z0001234', expiry: '2031-01-01' };
-const app = { country: 'DE', type: 'Official', from_date: '2027-03-10', to_date: '2027-03-16', travellers: [t], traveller_count: 1, approval: 'Approved', visa_status: 'Pending', code: 'VL-1' };
+const app = { country: 'DE', type: 'Official', from_date: '2027-03-10', to_date: '2027-03-16', travellers: [t], traveller_count: 1, approval: 'Approved', visa_status: 'Pending', code: 'VV-1' };
 
 test('correct samples pass and faulty samples fail for every readable document', () => {
   for (const k of Object.keys(R.FIELDS)) {
