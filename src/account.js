@@ -79,12 +79,14 @@ export async function login(b) {
 
 // Companies and people
 const staff = me => { if (!['coordinator', 'admin'].includes(me.role)) deny('Only the travel coordinator and the visa team manage people.'); };
+/** Travel agents belong to the visa team, not to a company. */
+const reach = (me, role) => role !== 'agent' || me.role === 'admin';
 export async function directory(me, ws) {
   staff(me);
   const people = await q(`SELECT u.id, u.role, u.name, u.email, u.title, u.emp_no, u.company, u.dept, u.bu, u.cost_centre, u.cost_code, u.manager_id, u.active, u.invite_hash IS NOT NULL AS invited, a.user_id IS NOT NULL AS joined
     FROM users u LEFT JOIN accounts a ON a.user_id=u.id WHERE u.ws=? ORDER BY u.active DESC, u.name`, [ws.id]);
   const companies = await q('SELECT id, name, domains, join_code FROM companies WHERE ws=? ORDER BY name', [ws.id]);
-  return { companies: companies.map(c => ({ ...c, people: people.filter(p => p.company === c.name && p.active).length })), people: people.filter(p => p.role !== 'admin' || me.role === 'admin').map(p => ({ ...p, active: Boolean(p.active), invited: Boolean(p.invited), joined: Boolean(p.joined) })) };
+  return { companies: companies.map(c => ({ ...c, people: people.filter(p => p.company === c.name && p.active).length })), people: people.filter(p => me.role === 'admin' || !['admin', 'agent'].includes(p.role)).map(p => ({ ...p, active: Boolean(p.active), invited: Boolean(p.invited), joined: Boolean(p.joined) })) };
 }
 export async function saveCompany(me, ws, b) {
   staff(me);
@@ -109,8 +111,9 @@ export async function newJoinCode(me, ws, id) {
 export async function savePerson(me, ws, b) {
   staff(me);
   const id = Number(b.id) || 0, old = id ? await one('SELECT * FROM users WHERE ws=? AND id=?', [ws.id, id]) : null;
-  if (id && (!old || old.role === 'admin')) throw new HttpError(404, 'No such person.');
+  if (id && (!old || old.role === 'admin' || !reach(me, old.role))) throw new HttpError(404, 'No such person.');
   const mail = mailOf(b.email), v = { name: clean(b.name), title: clean(b.title), emp_no: clean(b.emp_no, 20), dept: clean(b.dept, 60), bu: clean(b.bu, 60), cost_centre: clean(b.cost_centre, 20), cost_code: clean(b.cost_code, 20) }, role = ['employee', 'manager', 'coordinator', 'agent'].includes(b.role) ? b.role : 'employee', e = {};
+  if (!reach(me, role)) e.role = 'Only the visa team adds travel agents.';
   if (v.name.length < 2) e.name = 'Enter the name.';
   const co = await one('SELECT * FROM companies WHERE ws=? AND name=?', [ws.id, clean(b.company)]);
   if (role !== 'agent' && !co) e.company = 'Choose a company.';
@@ -135,7 +138,7 @@ const lastCoordinator = async (ws, id) => { if (!await one("SELECT id FROM users
 export async function invite(me, ws, id) {
   staff(me);
   const u = await one("SELECT * FROM users WHERE ws=? AND id=? AND active=1 AND role<>'admin'", [ws.id, Number(id) || 0]);
-  if (!u) throw new HttpError(404, 'No such person.');
+  if (!u || !reach(me, u.role)) throw new HttpError(404, 'No such person.');
   if (u.id === ws.owner_id && me.id !== u.id) deny('Only the account owner can reset this account.');
   const code = shortCode(10);
   await q('DELETE FROM accounts WHERE user_id=?', [u.id]);
@@ -147,7 +150,7 @@ export async function invite(me, ws, id) {
 export async function setActive(me, ws, id, active) {
   staff(me);
   const u = await one("SELECT * FROM users WHERE ws=? AND id=? AND role<>'admin'", [ws.id, Number(id) || 0]);
-  if (!u) throw new HttpError(404, 'No such person.');
+  if (!u || !reach(me, u.role)) throw new HttpError(404, 'No such person.');
   if (u.id === me.id || u.id === ws.owner_id) bad('This account cannot be switched off here.');
   if (!active && u.role === 'coordinator') await lastCoordinator(ws, u.id);
   await tx(async c => {

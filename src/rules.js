@@ -6,7 +6,7 @@ export const DAY = 864e5;
 
 export const VISA_TYPES = ['Business', 'Tourist', 'Conference', 'Transit'];
 export const ENTRY_TYPES = ['Single', 'Double', 'Multiple'];
-export const STATES = ['Andhra Pradesh', 'Delhi', 'Gujarat', 'Haryana', 'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Punjab', 'Rajasthan', 'Tamil Nadu', 'Telangana', 'Uttar Pradesh', 'West Bengal', 'Other'];
+export const STATES = ['Andaman and Nicobar Islands', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chandigarh', 'Chhattisgarh', 'Dadra and Nagar Haveli and Daman and Diu', 'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jammu and Kashmir', 'Jharkhand', 'Karnataka', 'Kerala', 'Ladakh', 'Lakshadweep', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal', 'Other'];
 export const VISA_STATUSES = ['Pending', 'Data mismatch', 'Documents in order', 'Ready for submission', 'Submitted to consulate', 'Collected from consulate', 'Visa approved', 'Visa rejected', 'Passport delivered'];
 const NEXT = {
   Pending: ['Documents in order'],

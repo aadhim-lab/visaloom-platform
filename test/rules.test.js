@@ -103,3 +103,12 @@ test('a refund follows how far the case has gone', () => {
 test('new destinations are understood in plain words', () => {
   for (const [w, k] of [['Vienna', 'AT'], ['Tirana', 'AL'], ['Minsk', 'BY'], ['Djibouti', 'DJ'], ['Shanghai', 'CN'], ['Milan', 'IT'], ['Zurich', 'CH'], ['Riyadh', 'SA'], ['Cape Town', 'ZA'], ['Hanoi', 'VN'], ['Barcelona', 'ES']]) assert.equal(R.parseTrip(`${w}, 3 to 9 May, client visit`, '2026-12-28').country, k, w);
 });
+
+test('Hindi keeps names, numbers and dates, and leaves unknown text alone', async () => {
+  const { hi } = await import('../public/hi.js');
+  assert.equal(hi('Passport'), 'पासपोर्ट');
+  assert.equal(hi('9 of 12'), '12 में से 9');
+  assert.equal(hi('Something nobody translated'), 'Something nobody translated');
+  assert.match(hi('Cover is EUR 5,000. Schengen visas need at least EUR 30,000.'), /5,000.*30,000/);
+  for (const c of Object.values(R.COUNTRIES)) assert.notEqual(hi(c.name), c.name);
+});

@@ -2,17 +2,36 @@
 
 A corporate visa platform with supervised AI agents. Employees request visas, managers approve trips, a travel coordinator handles escalations, and a visa team runs each case until the passport is back.
 
-This is a proof of concept. All people, fees and appointments are samples, and payment is simulated.
+This is a proof of concept. People, fees, appointments and couriers are samples. Email and online payment are built and stay simulated until you add your own accounts.
 
 ## What it does
 
 | Area | Details |
 | --- | --- |
-| Official trips | Request, manager approval, 24-hour escalation to the travel coordinator, checklist, invoice |
-| Personal trips | Up to 4 adults, 4 children and 4 infants, fee breakdown with GST, online (simulated) or offline payment |
-| Cases | Dual document checklist, ordered statuses with conditions, appointments, activity record |
+| Official trips | One to four colleagues on one request, manager approval (also from a signed link in the email), 24-hour escalation to the travel coordinator, checklist, invoice |
+| Personal trips | Up to 4 adults, 4 children and 4 infants, fee breakdown with GST, online or offline payment, refunds |
+| Documents | 21 countries. The list holds only what that country asks for that trip and that traveller, says who prepares each paper, and reuses papers already held. Files are stored encrypted |
+| Cases | Ordered statuses with conditions, appointments, courier steps, refusal advice, activity record |
+| Accounts | Demo roles, or a lasting company account with people, join codes, roles and cost codes |
 | Reports | Filters, plain-English questions, Excel-ready CSV export |
-| Roles | Employee, reporting manager, travel coordinator, visa operations. Enforced on the server for every row |
+| Travel agents | Apply for clients on screen or through the API at `/api/v1` |
+| Privacy | Itemised notice, consent, download, correction, deletion and complaints with due dates |
+| Languages | English, and Hindi for travellers, managers and travel agents (`public/hi.js`) |
+
+## Where the visa rules come from
+
+`src/countries.js` holds every rule with its source and the date it was read. A source marked `false` is a guide and not a consulate, and the screen says "Sample rules, not yet checked with the consulate". Check every country with its visa centre before real use, and again whenever a rule changes.
+
+## Switch on real services
+
+| Setting | Effect |
+| --- | --- |
+| `SMTP_URL`, `MAIL_FROM` | Sends real email for company accounts. Demo workspaces never send |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Payment links for personal trips. Without them payment is simulated |
+| `HELPLINE`, `GRIEVANCE_NAME`, `GRIEVANCE_CONTACT`, `BANK_DETAILS` | Replace the "to be added" labels on screen and on invoices |
+| `SITE_URL` | Address used in email links |
+
+SMS, WhatsApp, courier, insurance, eSIM, forex and consulate calendars have no provider yet and are marked as simulated.
 
 ## The agents
 
@@ -48,8 +67,11 @@ Tables are created on first start. Run the tests against a separate, empty datab
 
 ```
 server.js          starts the web server and background jobs
+src/countries.js   rules for each country, with source and date
 src/rules.js       business rules: documents, fees, readiness, status order
 src/service.js     permissions and every change to a case
+src/account.js     accounts, companies, people, privacy requests, API keys
+src/mail.js, src/pay.js   email and payment links
 src/agents.js      the agents and their tools
 src/ai.js          Claude calls and the daily limit
 src/local.js       the open model on your own server
